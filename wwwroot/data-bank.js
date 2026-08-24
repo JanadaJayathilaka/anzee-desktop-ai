@@ -312,7 +312,12 @@ function fileRepoOpenAddModal(parentId = null) {
     }
 
     const submitBtn = document.getElementById('fileRepoSubmitBtn');
-    if (submitBtn) submitBtn.textContent = 'Create';
+    if (submitBtn) {
+        submitBtn.textContent = 'Create';
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '1';
+        submitBtn.style.cursor = 'pointer';
+    }
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -357,7 +362,12 @@ function fileRepoOpenEditModal(itemId) {
     }
 
     const submitBtn = document.getElementById('fileRepoSubmitBtn');
-    if (submitBtn) submitBtn.textContent = 'Update';
+    if (submitBtn) {
+        submitBtn.textContent = 'Update';
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '1';
+        submitBtn.style.cursor = 'pointer';
+    }
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -366,6 +376,12 @@ function fileRepoOpenEditModal(itemId) {
 function fileRepoCloseModal() {
     const modal = document.getElementById('fileRepoAddModal');
     if (modal) modal.classList.add('hidden');
+    const submitBtn = document.getElementById('fileRepoSubmitBtn');
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '1';
+        submitBtn.style.cursor = 'pointer';
+    }
     fileRepoCurrentParent = null;
     fileRepoEditMode = false;
     fileRepoEditItemId = null;
@@ -539,37 +555,54 @@ async function fileRepoSubmitModal({
     onSuccess = null,
     onError = null
 } = {}) {
-    const result = await fileRepoSubmitItem({ operation, itemType, itemId, itemName, myRef, parentId, file });
+    const submitBtn = document.getElementById('fileRepoSubmitBtn');
+    if (submitBtn && submitBtn.disabled) return;
 
-    if (result.success) {
-        // Expand parent folder in tree after add
-        if (operation === 'add' && parentId) {
-            expandedState[parentId] = true;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.style.opacity = '0.5';
+        submitBtn.style.cursor = 'not-allowed';
+    }
+
+    try {
+        const result = await fileRepoSubmitItem({ operation, itemType, itemId, itemName, myRef, parentId, file });
+
+        if (result.success) {
+            // Expand parent folder in tree after add
+            if (operation === 'add' && parentId) {
+                expandedState[parentId] = true;
+            }
+            await fileRepoLoadFromServer();
+            fileRepoRenderTable();
+            fileRepoCloseModal();
+            showDataBankNotification(result.message);
+            if (typeof onSuccess === 'function') onSuccess(result);
+            return result;
         }
-        await fileRepoLoadFromServer();
-        fileRepoRenderTable();
-        fileRepoCloseModal();
-        showDataBankNotification(result.message);
-        if (typeof onSuccess === 'function') onSuccess(result);
+
+        // Per-code message overrides
+        const errorMessages = {
+            Er01: result.message,
+            Er08: 'Please try uploading the file again.',
+            Er10: result.message
+        };
+
+        const toNotify = ['Er01', 'Er04', 'Er07', 'Er08', 'Er10'];
+        if (toNotify.includes(result.code)) {
+            showDataBankNotification(errorMessages[result.code] ?? result.message, true);
+        } else {
+            showDataBankNotification(result.message, true);
+        }
+
+        if (typeof onError === 'function') onError(result);
         return result;
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.style.opacity = '1';
+            submitBtn.style.cursor = 'pointer';
+        }
     }
-
-    // Per-code message overrides
-    const errorMessages = {
-        Er01: result.message,
-        Er08: 'Please try uploading the file again.',
-        Er10: result.message
-    };
-
-    const toNotify = ['Er01', 'Er04', 'Er07', 'Er08', 'Er10'];
-    if (toNotify.includes(result.code)) {
-        showDataBankNotification(errorMessages[result.code] ?? result.message, true);
-    } else {
-        showDataBankNotification(result.message, true);
-    }
-
-    if (typeof onError === 'function') onError(result);
-    return result;
 }
 
 

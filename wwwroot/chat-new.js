@@ -2558,36 +2558,41 @@ function renderVaultModalTable() {
 
     let html = "";
 
+    const rootColor = (typeof getLevelColor === "function") ? getLevelColor(0) : '#475569';
+    const rootBoxIcon = (typeof fileRepoGetBoxIcon === "function") ? fileRepoGetBoxIcon('Folder', 0) : `
+        <div style="width:28px;height:28px;border-radius:6px;background-color:#e2e8f0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:8px;">
+            <i class="material-icons" style="font-size:17px;color:#475569;">folder_open</i>
+        </div>
+    `;
+
     // 1. Root "Sessions" Row
     const isRootSelected = (!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId);
     html += `
         <tr class="vault-root-row cursor-pointer hover:bg-slate-50 transition-colors ${isRootSelected ? 'vault-radio-selected' : ''}" data-folder-id="${rootId}" data-folder-name="">
             <td>
-                <div class="fileRepo-titleCell fileRepo-indent0" style="display:flex;align-items:center;gap:6px;">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;color:#475569;">
-                        <i class="material-icons" style="font-size:18px;">keyboard_arrow_down</i>
+                <div class="fileRepo-titleCell fileRepo-indent0" style="display:flex;align-items:center;gap:4px;">
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;color:${rootColor};">
+                        <i class="material-icons" style="font-size:18px;color:${rootColor};">keyboard_arrow_down</i>
                     </span>
-                    <span class="fileRepo-boxIcon" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;border:1px solid #cbd5e1;">
-                        <i class="material-icons" style="font-size:14px;">folder</i>
-                    </span>
-                    <span class="font-bold text-slate-900">${escapeHtml(vaultModalRootItem.name)}</span>
+                    ${rootBoxIcon}
+                    <span style="font-weight:500;color:#1e293b;">${escapeHtml(vaultModalRootItem.name)}</span>
                 </div>
             </td>
-            <td><span class="font-semibold text-slate-700">Folder</span></td>
-            <td><span class="font-semibold text-slate-700">${typeof formatFileSize === "function" ? formatFileSize(totalRootSize) : totalRootSize}</span></td>
-            <td><span class="text-slate-500">-</span></td>
-            <td><span class="text-slate-600">${escapeHtml(vaultModalRootItem.attachedBy || "System")}</span></td>
-            <td><span class="text-slate-500">-</span></td>
+            <td><span style="font-weight:600;color:${rootColor};">Folder</span></td>
+            <td><span style="font-weight:600;color:${rootColor};">${typeof formatFileSize === "function" ? formatFileSize(totalRootSize) : totalRootSize}</span></td>
+            <td><span style="color:#475569;">-</span></td>
+            <td><span style="color:#475569;">${escapeHtml(vaultModalRootItem.attachedBy || "System")}</span></td>
+            <td><span style="color:#475569;">-</span></td>
         </tr>
     `;
 
     // 2. Action row: "+ Create New Folder" directly under Sessions
     html += `
         <tr class="hover:bg-blue-50/50 cursor-pointer">
-            <td colspan="6" style="padding: 8px 14px; border-right: none;">
-                <div class="flex items-center gap-2 cursor-pointer text-[#1544a4] hover:text-[#0c2b64] font-semibold text-xs" style="padding-left: 24px;" id="vaultOpenCreateFolderBtn">
-                    <i class="material-icons text-[#1544a4]" style="font-size: 17px;">add_circle</i>
-                    <span>Create New Folder</span>
+            <td colspan="6" style="padding: 8px 14px; border-right: none;" id="vaultOpenCreateFolderBtn">
+                <div class="flex items-center gap-2 cursor-pointer text-[#1544a4] hover:text-[#0c2b64] font-medium text-xs" style="padding-left: 28px;">
+                    <i class="material-icons text-[#1544a4]" style="font-size: 19px;">add_circle</i>
+                    <span style="color:#1544a4;font-weight:500;font-size:12px;">Create New Folder</span>
                 </div>
             </td>
         </tr>
@@ -2597,24 +2602,29 @@ function renderVaultModalTable() {
     filteredFolders.forEach(folder => {
         const folderSize = calculateFolderSize(folder.id);
         const isSelected = (vaultModalSelectedFolderId === folder.id);
+        const folderColor = (typeof getLevelColor === "function") ? getLevelColor(1) : '#b517e0';
+        const folderBoxIcon = (typeof fileRepoGetBoxIcon === "function") ? fileRepoGetBoxIcon('Folder', 1) : `
+            <div style="width:28px;height:28px;border-radius:6px;background-color:#f3e8ff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:8px;">
+                <i class="material-icons" style="font-size:17px;color:#b517e0;">folder_open</i>
+            </div>
+        `;
+
         html += `
             <tr class="vault-folder-row cursor-pointer hover:bg-slate-50 transition-colors ${isSelected ? 'vault-radio-selected' : ''}" data-folder-id="${folder.id}" data-folder-name="${escapeHtml(folder.name)}">
                 <td>
-                    <div class="fileRepo-titleCell" style="padding-left: 28px; display:flex; align-items:center; gap:6px;">
+                    <div class="fileRepo-titleCell" style="padding-left: 28px; display:flex; align-items:center; gap:4px;">
                         <span class="vault-radio-circle">
                             <span class="vault-radio-dot"></span>
                         </span>
-                        <span class="fileRepo-boxIcon" style="background:#f3e8ff;color:#7e22ce;border-color:#d8b4fe;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;border:1px solid #d8b4fe;">
-                            <i class="material-icons" style="font-size:14px;">folder</i>
-                        </span>
-                        <span class="font-medium text-slate-800">${escapeHtml(folder.name)}</span>
+                        ${folderBoxIcon}
+                        <span style="font-weight:500;color:#1e293b;">${escapeHtml(folder.name)}</span>
                     </div>
                 </td>
-                <td><span class="font-semibold text-purple-700">Folder</span></td>
-                <td><span class="font-semibold text-purple-700">${typeof formatFileSize === "function" ? formatFileSize(folderSize) : folderSize}</span></td>
-                <td><span class="text-slate-600 truncate block max-w-[200px]" title="${escapeHtml(folder.myRef || '')}">${escapeHtml(folder.myRef || '')}</span></td>
-                <td><span class="text-slate-600">${escapeHtml(folder.attachedBy || '')}</span></td>
-                <td><span class="text-slate-600">${escapeHtml(folder.attachedOn || '')}</span></td>
+                <td><span style="font-weight:600;color:${folderColor};">Folder</span></td>
+                <td><span style="font-weight:600;color:${folderColor};">${typeof formatFileSize === "function" ? formatFileSize(folderSize) : folderSize}</span></td>
+                <td><span style="color:#475569;" class="truncate block max-w-[200px]" title="${escapeHtml(folder.myRef || '')}">${escapeHtml(folder.myRef || '')}</span></td>
+                <td><span style="color:#475569;">${escapeHtml(folder.attachedBy || '')}</span></td>
+                <td><span style="color:#475569;">${escapeHtml(folder.attachedOn || '')}</span></td>
             </tr>
         `;
     });
@@ -2655,10 +2665,28 @@ function openVaultCreateFolderSubmodal() {
     const subModal = document.getElementById("vaultCreateFolderSubModal");
     const nameInput = document.getElementById("vaultNewFolderName");
     const descInput = document.getElementById("vaultNewFolderDesc");
+    const createBtn = document.getElementById("vaultOpenCreateFolderBtn");
+    const modalDialog = document.getElementById("exportSessionConfirmModal")?.querySelector(".relative") || document.getElementById("exportSessionConfirmModal")?.firstElementChild;
+
     if (!subModal) return;
     if (nameInput) nameInput.value = "";
     if (descInput) descInput.value = "";
+
     subModal.classList.remove("hidden");
+
+    if (createBtn && modalDialog) {
+        const btnRect = createBtn.getBoundingClientRect();
+        const dialogRect = modalDialog.getBoundingClientRect();
+
+        const topOffset = Math.round(btnRect.bottom - dialogRect.top + 6);
+        const leftOffset = Math.max(20, Math.round(btnRect.left - dialogRect.left));
+
+        subModal.style.position = "absolute";
+        subModal.style.top = `${topOffset}px`;
+        subModal.style.left = `${leftOffset}px`;
+        subModal.style.zIndex = "10010";
+    }
+
     nameInput?.focus();
 }
 

@@ -1088,7 +1088,7 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-table th {
     background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
     color: #1e293b;
-    font-weight: 700;
+    font-weight: 600;
     padding: 12px 14px;
     border-bottom: 1px solid #cbd5e1;
     border-right: none;
@@ -1151,19 +1151,34 @@ body:not(.data-bank-standalone) #modFileRepository {
 }
 
 .fileRepo-indent1 {
-    padding-left: 24px;
+    padding-left: 28px;
 }
 
 .fileRepo-indent2 {
-    padding-left: 48px;
+    padding-left: 56px;
 }
 
 .fileRepo-indent3 {
-    padding-left: 72px;
+    padding-left: 84px;
 }
 
 .fileRepo-indent4 {
-    padding-left: 96px;
+    padding-left: 112px;
+}
+
+.fileRepo-boxIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-right: 8px;
+}
+
+.fileRepo-boxIcon i {
+    font-size: 17px;
 }
 
 .fileRepo-expandIcon {
@@ -1252,37 +1267,26 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
 }
 
 .fileRepo-actionBtn {
-    background: transparent;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
     border: none;
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
+    background: transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s;
-    width: 26px;
-    height: 26px;
-    flex-shrink: 0;
-}
-
-.fileRepo-actionBtn img {
-    width: 18px;
-    height: 18px;
-    min-width: 18px;
-    min-height: 18px;
-    max-width: 18px;
-    max-height: 18px;
-    flex-shrink: 0;
-    object-fit: contain;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+    color: #1e293b;
+    padding: 0;
 }
 
 .fileRepo-actionBtn:hover {
-    background: #e2e8f0;
+    background-color: #e2e8f0;
 }
 
 /* Toast alert — Top Right Materialize Style */
@@ -1340,14 +1344,14 @@ body:not(.data-bank-standalone) #modFileRepository {
 }
 
 .vault-radio-selected .vault-radio-circle {
-    border-color: #0c2b64;
+    border-color: #1544a4;
 }
 
 .vault-radio-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background-color: #0c2b64;
+    background-color: #1544a4;
     display: none;
 }
 
@@ -1356,5 +1360,5 @@ body:not(.data-bank-standalone) #modFileRepository {
 }
 
 .vault-radio-selected {
-    background-color: #eff6ff !important;
-}
+    background-color: #f0f7ff !important;
+}

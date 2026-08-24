@@ -525,11 +525,32 @@ async (
     return Results.Ok(messages);
 });
 
+app.MapPost("/api/chat/session/{id}/export",
+async (
+    int id,
+    ExportSessionRequest? req,
+    ChatRepository repository,
+    DataBankRepository dataBankRepository) =>
+{
+    return await ExportSessionInternal(id, req?.TargetFolderId, req?.Title, req?.Description, repository, dataBankRepository);
+});
+
 app.MapGet("/api/chat/session/{id}/export",
 async (
     int id,
     ChatRepository repository,
     DataBankRepository dataBankRepository) =>
+{
+    return await ExportSessionInternal(id, null, null, null, repository, dataBankRepository);
+});
+
+async Task<IResult> ExportSessionInternal(
+    int id,
+    int? targetFolderId,
+    string? customTitle,
+    string? customDescription,
+    ChatRepository repository,
+    DataBankRepository dataBankRepository)
 {
     var session = await repository.GetSession(id);
 
@@ -540,6 +561,9 @@ async (
             error = "Session not found."
         });
     }
+
+    var effectiveTitle = !string.IsNullOrWhiteSpace(customTitle) ? customTitle.Trim() : session.Title;
+    var effectiveDescription = !string.IsNullOrWhiteSpace(customDescription) ? customDescription.Trim() : $"Exported session {session.Id}";
 
     var messages = await repository.GetConversation(id);
 
@@ -558,293 +582,183 @@ async (
 
     <title>Chat Export</title>
 
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/csharp.min.js"></script>
+
     <style>
         body {
-            font-family: Arial, sans-serif;
-            background: #ffffff;
-            color: #222;
-            max-width: 900px;
-            margin: 40px auto;
-            padding: 0 30px;
-            line-height: 1.6;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f8fafc;
         }
 
-        .header {
-            border-bottom: 1px solid #ddd;
+        .chat-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+
+        .chat-header {
+            border-bottom: 2px solid #e2e8f0;
             padding-bottom: 20px;
             margin-bottom: 30px;
         }
 
-        .title {
-            font-size: 28px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .session-info {
-            color: #666;
-            font-size: 13px;
-        }
-
-        .message {
-            margin-bottom: 35px;
-            padding-bottom: 25px;
-            border-bottom: 1px solid #e5e5e5;
-        }
-
-        .user-section {
+        .user-bubble {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 16px;
             margin-bottom: 20px;
         }
 
-        .role {
-            font-size: 13px;
-            font-weight: 700;
-            color: #555;
-            text-transform: uppercase;
-            margin-bottom: 6px;
-        }
-
-        .timestamp {
-            font-size: 12px;
-            color: #888;
-            margin-bottom: 8px;
-        }
-
-        .content {
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-
-        .ai-response {
-            margin-top: 20px;
+        .ai-bubble {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
             padding: 16px;
-            background: #f8f8f8;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        pre code {
             border-radius: 8px;
-        }
-
-        .model {
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .attachment {
-            margin-top: 12px;
-            padding: 10px 12px;
-            background: #f5f5f5;
-            border-left: 3px solid #999;
-            border-radius: 4px;
+            padding: 12px !important;
             font-size: 13px;
         }
 
-        .attachment-name {
-            font-weight: 600;
-        }
-
-        .attachment-path {
-            margin-top: 4px;
-            font-family: Consolas, monospace;
+        .meta-text {
             font-size: 12px;
-            word-break: break-all;
-            color: #555;
+            color: #64748b;
         }
     </style>
 </head>
-
 <body>
+    <div class="chat-container">
 """);
 
     // =========================================================
-    // SESSION INFORMATION
+    // CHAT TITLE & METADATA
     // =========================================================
 
-    html.AppendLine("""
-    <div class="header">
-""");
-
-    html.AppendLine(
-        $"        <div class=\"title\">{HtmlEncode(session.Title)}</div>"
-    );
-
-    html.AppendLine(
-        $"        <div class=\"session-info\">Session ID: {session.Id}</div>"
-    );
-
-    html.AppendLine(
-        $"        <div class=\"session-info\">Created: {session.CreatedAt:yyyy-MM-dd HH:mm:ss}</div>"
-    );
-
-    html.AppendLine(
-        $"        <div class=\"session-info\">Updated: {session.UpdatedAt:yyyy-MM-dd HH:mm:ss}</div>"
-    );
-
-    html.AppendLine("""
-    </div>
+    html.AppendLine($"""
+        <div class="chat-header">
+            <h1 class="text-2xl font-bold text-slate-800">{HtmlEncode(effectiveTitle)}</h1>
+            <div class="text-xs text-slate-500 mt-2">
+                Exported on {DateTime.Now:yyyy-MM-dd HH:mm:ss}
+            </div>
+        </div>
 """);
 
     // =========================================================
-    // CONVERSATION
+    // CHAT MESSAGES
     // =========================================================
 
     foreach (var message in messages)
     {
-        html.AppendLine("""
-    <div class="message">
-""");
-
-        // -----------------------------------------------------
-        // USER MESSAGE
-        // -----------------------------------------------------
-
-        html.AppendLine("""
-        <div class="user-section">
-            <div class="role">User</div>
-""");
-
-        html.AppendLine(
-            $"            <div class=\"timestamp\">{message.Timestamp:yyyy-MM-dd HH:mm:ss}</div>"
-        );
-
-        html.AppendLine(
-           $"            <div class=\"content\">{HtmlEncode(StripHtmlTags(message.Question))}</div>"
-        );
-
-        html.AppendLine("""
-        </div>
-""");
-
-        // -----------------------------------------------------
-        // DOCUMENT ATTACHMENTS
-        // -----------------------------------------------------
-
-        if (message.Documents != null &&
-            message.Documents.Any())
+        if (!string.IsNullOrWhiteSpace(message.Question))
         {
-            foreach (var document in message.Documents)
+            html.AppendLine($"""
+        <div class="user-bubble">
+            <div class="meta-text font-semibold mb-1 text-blue-600">You</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(message.Question)}</div>
+""");
+
+            if (message.Documents != null && message.Documents.Any())
             {
                 html.AppendLine("""
-        <div class="attachment">
-            <div class="attachment-name">📄 Attachment</div>
+            <div class="mt-3 pt-3 border-t border-slate-200">
+                <div class="meta-text font-semibold mb-2">Attached Documents</div>
+                <div class="flex flex-wrap gap-2">
 """);
 
-                html.AppendLine(
-                    $"            <div>File: {HtmlEncode(document.FileName)}</div>"
-                );
-
-                html.AppendLine(
-                    $"            <div class=\"attachment-path\">{HtmlEncode(document.FilePath)}</div>"
-                );
+                foreach (var doc in message.Documents)
+                {
+                    html.AppendLine($"""
+                    <span class="inline-flex items-center px-2 py-1 rounded text-xs bg-slate-200 text-slate-700">
+                        📄 {HtmlEncode(doc.FileName)}
+                    </span>
+""");
+                }
 
                 html.AppendLine("""
+                </div>
+            </div>
+""");
+            }
+
+            if (message.Images != null && message.Images.Any())
+            {
+                html.AppendLine("""
+            <div class="mt-3 pt-3 border-t border-slate-200">
+                <div class="meta-text font-semibold mb-2">Attached Images</div>
+                <div class="flex flex-wrap gap-2">
+""");
+
+                foreach (var img in message.Images)
+                {
+                    html.AppendLine($"""
+                    <span class="inline-flex items-center px-2 py-1 rounded text-xs bg-slate-200 text-slate-700">
+                        🖼️ {HtmlEncode(img.FileName)}
+                    </span>
+""");
+                }
+
+                html.AppendLine("""
+                </div>
+            </div>
+""");
+            }
+
+            html.AppendLine("        </div>");
+        }
+
+        if (message.Responses != null && message.Responses.Any())
+        {
+            foreach (var resp in message.Responses)
+            {
+                var modelLabel = !string.IsNullOrWhiteSpace(resp.Model) ? resp.Model : "AI Assistant";
+                html.AppendLine($"""
+        <div class="ai-bubble">
+            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(resp.Answer)}</div>
         </div>
 """);
             }
         }
-
-
-        // -----------------------------------------------------
-// IMAGE ATTACHMENTS
-// -----------------------------------------------------
-
-if (message.Images != null &&
-    message.Images.Any())
-{
-    foreach (var image in message.Images)
-    {
-        html.AppendLine("""
-        <div class="attachment">
-            <div class="attachment-name">🖼️ Image Attachment</div>
-""");
-
-        html.AppendLine(
-            $"            <div>File: {HtmlEncode(image.FileName)}</div>"
-        );
-
-        html.AppendLine(
-            $"            <div class=\"attachment-path\">{HtmlEncode(image.FilePath)}</div>"
-        );
-
-        html.AppendLine("""
-        </div>
-""");
-    }
-}
-
-        // -----------------------------------------------------
-        // SINGLE AI RESPONSE
-        // -----------------------------------------------------
-
-        if (!string.IsNullOrWhiteSpace(message.Answer))
+        else if (!string.IsNullOrWhiteSpace(message.Answer))
         {
-            html.AppendLine("""
-        <div class="ai-response">
-            <div class="role">AI Response</div>
-""");
-
-            html.AppendLine(
-                $"            <div class=\"model\">Model: {HtmlEncode(message.Model)}</div>"
-            );
-
-            html.AppendLine(
-                $"            <div class=\"content\">{HtmlEncode(message.Answer)}</div>"
-            );
-
-            html.AppendLine("""
+            var modelLabel = !string.IsNullOrWhiteSpace(message.Model) ? message.Model : "AI Assistant";
+            html.AppendLine($"""
+        <div class="ai-bubble">
+            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(message.Answer)}</div>
         </div>
 """);
         }
-
-        // -----------------------------------------------------
-        // MULTIPLE AI RESPONSES / COMPARISON
-        // -----------------------------------------------------
-
-        if (message.Responses != null &&
-            message.Responses.Any())
-        {
-            foreach (var response in message.Responses)
-            {
-                html.AppendLine("""
-        <div class="ai-response">
-            <div class="role">AI Response</div>
-""");
-
-                html.AppendLine(
-                    $"            <div class=\"model\">Model: {HtmlEncode(response.Model)}</div>"
-                );
-
-                html.AppendLine(
-                    $"            <div class=\"content\">{HtmlEncode(response.Answer)}</div>"
-                );
-
-                html.AppendLine("""
-        </div>
-""");
-            }
-        }
-
-        // -----------------------------------------------------
-        // CLOSE MESSAGE
-        // -----------------------------------------------------
-
-        html.AppendLine("""
-    </div>
-""");
     }
 
     // =========================================================
-    // CLOSE HTML
+    // HTML FOOTER
     // =========================================================
 
     html.AppendLine("""
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('pre code').forEach((block) => {
+                hljs.highlightElement(block);
+            });
+        });
+    </script>
 </body>
 </html>
 """);
-
-    // =========================================================
-    // EXPORT SESSION
-    // =========================================================
-
-    var fileName =
-        $"{SanitizeFileName(session.Title)}.html";
 
     var htmlContent = html.ToString();
 
@@ -852,11 +766,9 @@ if (message.Images != null &&
     // 1. CREATE TEMPORARY FILE
     // =========================================================
 
-    // This automatically uses:
-    // Windows -> Windows Temp folder
-    // macOS   -> macOS Temp folder
-    var tempRoot = Path.GetTempPath();
+    var fileName = $"{SanitizeFileName(effectiveTitle)}.html";
 
+    var tempRoot = Path.GetTempPath();
     var tempFolder = Path.Combine(
         tempRoot,
         "LocalPrivateAIChat",
@@ -911,7 +823,6 @@ if (message.Images != null &&
     // =========================================================
 
     var oldSessionItem = allItems.FirstOrDefault(x =>
-        (x.ParentId == sessionsRoot.Id || x.MyRef == $"Exported session {session.Id}") &&
         x.MyRef == $"Exported session {session.Id}" &&
         x.IsSession == true);
 
@@ -932,78 +843,49 @@ if (message.Images != null &&
         }
     }
 
-//     // =========================================================
-//     // 5. CREATE SESSION FOLDER
-//     // =========================================================
+    // =========================================================
+    // 4. DETERMINE DESTINATION FOLDER
+    // =========================================================
 
-//     var sessionFolderName = $"Session_{session.Id}";
-//     var sessionFolderPath =
-//         Path.Combine(sessionsDirectory, sessionFolderName);
+    var targetParentId = sessionsRoot.Id;
+    var targetDirectory = sessionsDirectory;
 
-//     Directory.CreateDirectory(sessionFolderPath);
-
-//     // =========================================================
-//     // 6. CREATE SESSION DATABASE RECORD
-//     // =========================================================
-
-//     var sessionItem = await dataBankRepository.AddItem(new DataBankItem
-//     {
-//         Name = session.Title,
-//         ParentId = sessionsDataBankFolder.Id,
-//         Type = "Folder",
-//         FileExtension = "",
-//         Path = sessionFolderPath,
-//         FileSize = "",
-//         MyRef = $"Session ID: {session.Id}",
-//         AttachedBy = Environment.MachineName,
-//         AttachedOn = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-//         IsSession = true
-//     });
-
-//     // =========================================================
-//     // 7. SAVE HTML USING SHARED DATABANK STORAGE
-//     // =========================================================
-
-//   DataBankItem exportedFile;
-
-// await using (var tempStream = File.OpenRead(tempFilePath))
-// {
-//     exportedFile = await SaveDataBankFileAsync(
-//         dataBankRepository,
-//         tempStream,
-//         fileName,
-//         sessionItem.Id,
-//         SanitizeFileName(session.Title),
-//         $"Exported session {session.Id}",
-//         true,
-//         sessionFolderPath);
-// }
-
-
-
-// =========================================================
-// 5. SAVE HTML DIRECTLY INSIDE "Sessions" ROOT
-// =========================================================
-
-DataBankItem exportedFile;
-
-await using (var tempStream = File.OpenRead(tempFilePath))
-{
-    exportedFile = await SaveDataBankFileAsync(
-        dataBankRepository,
-        tempStream,
-        fileName,
-        sessionsRoot.Id,
-        SanitizeFileName(session.Title),
-        $"Exported session {session.Id}",
-        true,
-        sessionsDirectory);
-}
-
-
+    if (targetFolderId != null && targetFolderId > 0 && targetFolderId != sessionsRoot.Id)
+    {
+        var targetFolder = allItems.FirstOrDefault(x => x.Id == targetFolderId && x.Type == "Folder");
+        if (targetFolder != null)
+        {
+            targetParentId = targetFolder.Id;
+            var subName = SanitizeFileName(targetFolder.Name);
+            targetDirectory = Path.Combine(sessionsDirectory, subName);
+            if (!Directory.Exists(targetDirectory))
+            {
+                Directory.CreateDirectory(targetDirectory);
+            }
+        }
+    }
 
     // =========================================================
-    // 8. CLEAN TEMPORARY FOLDER
+    // 5. SAVE HTML IN SELECTED FOLDER
+    // =========================================================
+
+    DataBankItem exportedFile;
+
+    await using (var tempStream = File.OpenRead(tempFilePath))
+    {
+        exportedFile = await SaveDataBankFileAsync(
+            dataBankRepository,
+            tempStream,
+            fileName,
+            targetParentId,
+            SanitizeFileName(effectiveTitle),
+            effectiveDescription,
+            true,
+            targetDirectory);
+    }
+
+    // =========================================================
+    // 6. CLEAN TEMPORARY FOLDER
     // =========================================================
 
     try
@@ -1017,7 +899,7 @@ await using (var tempStream = File.OpenRead(tempFilePath))
     }
 
     // =========================================================
-    // 9. EXPORT COMPLETED
+    // 7. EXPORT COMPLETED
     // =========================================================
 
     await repository.SetSessionExported(id, false);
@@ -1025,13 +907,11 @@ await using (var tempStream = File.OpenRead(tempFilePath))
     return Results.Ok(new
     {
      success = true,
-     message = "Session exported successfully.",
+     message = "Session moved successfully to Session Vault.",
      fileName = fileName,
      path = exportedFile.Path
     });
-});
-
-
+}
 
 app.MapPost("/api/chat/session/{id}/restore",
 async (

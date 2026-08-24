@@ -1318,3 +1318,43 @@ body:not(.data-bank-standalone) #modFileRepository {
     background: #f0f7ff;
     border-color: #e0f0ff;
 }
+
+/* ============================================================
+   Save Session to Vault Modal Custom Styles
+   ============================================================ */
+#vaultExportTable tbody tr {
+    display: table-row;
+}
+
+.vault-radio-circle {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 6px;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease;
+}
+
+.vault-radio-selected .vault-radio-circle {
+    border-color: #0c2b64;
+}
+
+.vault-radio-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #0c2b64;
+    display: none;
+}
+
+.vault-radio-selected .vault-radio-dot {
+    display: block;
+}
+
+.vault-radio-selected {
+    background-color: #eff6ff !important;
+}

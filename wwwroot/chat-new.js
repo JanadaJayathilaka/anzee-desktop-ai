@@ -1544,63 +1544,7 @@ function renderSessions() {
 
 
 
-        // =====================================================
-        // EXPORT SESSION CONFIRMATION
-        // =====================================================
 
-        const exportSessionConfirmModal =
-            document.getElementById("exportSessionConfirmModal");
-
-        const confirmExportSessionBtn =
-            document.getElementById("confirmExportSessionBtn");
-
-        const cancelExportSessionBtn =
-            document.getElementById("cancelExportSessionBtn");
-
-        let pendingExportSessionId = null;
-
-
-        // Show popup
-        function showExportSessionConfirmation(sessionId) {
-
-            pendingExportSessionId = sessionId;
-
-            exportSessionConfirmModal.classList.remove("hidden");
-        }
-
-
-        // Close popup
-        function closeExportSessionConfirmation() {
-
-            pendingExportSessionId = null;
-
-            exportSessionConfirmModal.classList.add("hidden");
-        }
-
-
-        // Cancel
-        cancelExportSessionBtn?.addEventListener("click", () => {
-
-            closeExportSessionConfirmation();
-
-        });
-
-
-        // Confirm Export
-        confirmExportSessionBtn?.addEventListener("click", async () => {
-
-            if (!pendingExportSessionId) {
-                closeExportSessionConfirmation();
-                return;
-            }
-
-            const sessionId = pendingExportSessionId;
-
-            closeExportSessionConfirmation();
-
-            await exportSessionById(sessionId);
-
-        });
 
 
 
@@ -2522,11 +2466,250 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-async function exportSessionById(sessionId) {
+// =====================================================
+// SAVE SESSION TO VAULT MODAL LOGIC
+// =====================================================
 
-    const session = sessions.find(
-        s => s.id === sessionId
-    );
+let vaultModalSessionId = null;
+let vaultModalSelectedFolderId = 0;
+let vaultModalSelectedFolderName = '';
+let vaultModalItems = [];
+let vaultModalRootItem = null;
+let vaultModalSearchTerm = '';
+
+function updateVaultModalBreadcrumb() {
+    const titleInput = document.getElementById("vaultExportSessionTitle");
+    const pathEl = document.getElementById("vaultExportSelectedPath");
+    if (!pathEl) return;
+    const title = (titleInput?.value || "").trim() || "Untitled";
+    if (vaultModalSelectedFolderId && vaultModalSelectedFolderName) {
+        pathEl.textContent = `Sessions / ${vaultModalSelectedFolderName} / ${title}`;
+    } else {
+        pathEl.textContent = `Sessions / ${title}`;
+    }
+}
+
+async function loadVaultModalData() {
+    const tbody = document.getElementById("vaultExportTableBody");
+    if (!tbody) return;
+
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-400">Loading Session Vault folders...</td></tr>`;
+
+    try {
+        const res = await fetch("/api/databank/items");
+        if (!res.ok) throw new Error("Failed to load Data Bank items");
+        vaultModalItems = await res.json();
+    } catch (e) {
+        console.error("Error fetching databank items for vault export:", e);
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-rose-500">Failed to load folders.</td></tr>`;
+        return;
+    }
+
+    // Find Root item
+    vaultModalRootItem = vaultModalItems.find(x => x.parentId === 0 && (x.name === "Sessions" || x.name === "Root") && x.type === "Folder");
+    if (!vaultModalRootItem) {
+        vaultModalRootItem = { id: 0, name: "Sessions", type: "Folder", parentId: 0, myRef: "", attachedBy: "System", attachedOn: "" };
+    }
+
+    renderVaultModalTable();
+}
+
+function renderVaultModalTable() {
+    const tbody = document.getElementById("vaultExportTableBody");
+    if (!tbody || !vaultModalRootItem) return;
+
+    const rootId = vaultModalRootItem.id;
+    const childFolders = vaultModalItems.filter(x => x.parentId === rootId && x.type === "Folder");
+
+    // Calculate recursive sizes for child folders
+    function calculateFolderSize(folderId) {
+        let size = 0;
+        for (const item of vaultModalItems) {
+            if (item.parentId === folderId) {
+                if (item.type === "Folder") {
+                    size += calculateFolderSize(item.id);
+                } else if (item.fileSize) {
+                    const parsed = parseInt(item.fileSize, 10);
+                    if (!isNaN(parsed)) size += parsed;
+                }
+            }
+        }
+        return size;
+    }
+
+    // Calculate total root size
+    let totalRootSize = 0;
+    for (const item of vaultModalItems) {
+        if (item.type !== "Folder" && item.fileSize) {
+            const parsed = parseInt(item.fileSize, 10);
+            if (!isNaN(parsed)) totalRootSize += parsed;
+        }
+    }
+
+    // Apply search filter
+    const terms = vaultModalSearchTerm.split("++").map(t => t.trim().toLowerCase()).filter(Boolean);
+    const filteredFolders = childFolders.filter(folder => {
+        if (terms.length === 0) return true;
+        const name = (folder.name || "").toLowerCase();
+        const desc = (folder.myRef || "").toLowerCase();
+        const creator = (folder.attachedBy || "").toLowerCase();
+        return terms.every(term => name.includes(term) || desc.includes(term) || creator.includes(term));
+    });
+
+    let html = "";
+
+    // 1. Root "Sessions" Row
+    const isRootSelected = (!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId);
+    html += `
+        <tr class="vault-root-row cursor-pointer hover:bg-slate-50 transition-colors ${isRootSelected ? 'vault-radio-selected' : ''}" data-folder-id="${rootId}" data-folder-name="">
+            <td>
+                <div class="fileRepo-titleCell fileRepo-indent0" style="display:flex;align-items:center;gap:6px;">
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;color:#475569;">
+                        <i class="material-icons" style="font-size:18px;">keyboard_arrow_down</i>
+                    </span>
+                    <span class="fileRepo-boxIcon" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;border:1px solid #cbd5e1;">
+                        <i class="material-icons" style="font-size:14px;">folder</i>
+                    </span>
+                    <span class="font-bold text-slate-900">${escapeHtml(vaultModalRootItem.name)}</span>
+                </div>
+            </td>
+            <td><span class="font-semibold text-slate-700">Folder</span></td>
+            <td><span class="font-semibold text-slate-700">${typeof formatFileSize === "function" ? formatFileSize(totalRootSize) : totalRootSize}</span></td>
+            <td><span class="text-slate-500">-</span></td>
+            <td><span class="text-slate-600">${escapeHtml(vaultModalRootItem.attachedBy || "System")}</span></td>
+            <td><span class="text-slate-500">-</span></td>
+        </tr>
+    `;
+
+    // 2. Action row: "+ Create New Folder" directly under Sessions
+    html += `
+        <tr class="hover:bg-blue-50/50 cursor-pointer">
+            <td colspan="6" style="padding: 8px 14px; border-right: none;">
+                <div class="flex items-center gap-2 cursor-pointer text-[#1544a4] hover:text-[#0c2b64] font-semibold text-xs" style="padding-left: 24px;" id="vaultOpenCreateFolderBtn">
+                    <i class="material-icons text-[#1544a4]" style="font-size: 17px;">add_circle</i>
+                    <span>Create New Folder</span>
+                </div>
+            </td>
+        </tr>
+    `;
+
+    // 3. Child folder rows
+    filteredFolders.forEach(folder => {
+        const folderSize = calculateFolderSize(folder.id);
+        const isSelected = (vaultModalSelectedFolderId === folder.id);
+        html += `
+            <tr class="vault-folder-row cursor-pointer hover:bg-slate-50 transition-colors ${isSelected ? 'vault-radio-selected' : ''}" data-folder-id="${folder.id}" data-folder-name="${escapeHtml(folder.name)}">
+                <td>
+                    <div class="fileRepo-titleCell" style="padding-left: 28px; display:flex; align-items:center; gap:6px;">
+                        <span class="vault-radio-circle">
+                            <span class="vault-radio-dot"></span>
+                        </span>
+                        <span class="fileRepo-boxIcon" style="background:#f3e8ff;color:#7e22ce;border-color:#d8b4fe;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;border:1px solid #d8b4fe;">
+                            <i class="material-icons" style="font-size:14px;">folder</i>
+                        </span>
+                        <span class="font-medium text-slate-800">${escapeHtml(folder.name)}</span>
+                    </div>
+                </td>
+                <td><span class="font-semibold text-purple-700">Folder</span></td>
+                <td><span class="font-semibold text-purple-700">${typeof formatFileSize === "function" ? formatFileSize(folderSize) : folderSize}</span></td>
+                <td><span class="text-slate-600 truncate block max-w-[200px]" title="${escapeHtml(folder.myRef || '')}">${escapeHtml(folder.myRef || '')}</span></td>
+                <td><span class="text-slate-600">${escapeHtml(folder.attachedBy || '')}</span></td>
+                <td><span class="text-slate-600">${escapeHtml(folder.attachedOn || '')}</span></td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+
+    // Attach row click listeners
+    tbody.querySelectorAll(".vault-root-row").forEach(row => {
+        row.addEventListener("click", () => {
+            vaultModalSelectedFolderId = vaultModalRootItem.id;
+            vaultModalSelectedFolderName = "";
+            tbody.querySelectorAll(".vault-root-row, .vault-folder-row").forEach(r => r.classList.remove("vault-radio-selected"));
+            row.classList.add("vault-radio-selected");
+            updateVaultModalBreadcrumb();
+        });
+    });
+
+    tbody.querySelectorAll(".vault-folder-row").forEach(row => {
+        row.addEventListener("click", () => {
+            const fId = parseInt(row.getAttribute("data-folder-id"), 10);
+            const fName = row.getAttribute("data-folder-name") || "";
+            vaultModalSelectedFolderId = fId;
+            vaultModalSelectedFolderName = fName;
+            tbody.querySelectorAll(".vault-root-row, .vault-folder-row").forEach(r => r.classList.remove("vault-radio-selected"));
+            row.classList.add("vault-radio-selected");
+            updateVaultModalBreadcrumb();
+        });
+    });
+
+    // Attach open create folder submodal button
+    document.getElementById("vaultOpenCreateFolderBtn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openVaultCreateFolderSubmodal();
+    });
+}
+
+function openVaultCreateFolderSubmodal() {
+    const subModal = document.getElementById("vaultCreateFolderSubModal");
+    const nameInput = document.getElementById("vaultNewFolderName");
+    const descInput = document.getElementById("vaultNewFolderDesc");
+    if (!subModal) return;
+    if (nameInput) nameInput.value = "";
+    if (descInput) descInput.value = "";
+    subModal.classList.remove("hidden");
+    nameInput?.focus();
+}
+
+function closeVaultCreateFolderSubmodal() {
+    const subModal = document.getElementById("vaultCreateFolderSubModal");
+    if (subModal) subModal.classList.add("hidden");
+}
+
+function showExportSessionConfirmation(sessionId) {
+    vaultModalSessionId = sessionId;
+    vaultModalSelectedFolderId = 0;
+    vaultModalSelectedFolderName = "";
+    vaultModalSearchTerm = "";
+
+    const session = (typeof sessions !== "undefined" && Array.isArray(sessions)) ? sessions.find(s => s.id === sessionId) : null;
+    const titleInput = document.getElementById("vaultExportSessionTitle");
+    const descInput = document.getElementById("vaultExportSessionDesc");
+    const searchInput = document.getElementById("vaultExportSearch");
+    const modal = document.getElementById("exportSessionConfirmModal");
+
+    if (titleInput) {
+        titleInput.value = session ? (session.title || "Untitled Session") : "Untitled Session";
+    }
+    if (descInput) {
+        descInput.value = "";
+    }
+    if (searchInput) {
+        searchInput.value = "";
+    }
+
+    closeVaultCreateFolderSubmodal();
+    updateVaultModalBreadcrumb();
+
+    if (modal) {
+        modal.classList.remove("hidden");
+    }
+
+    loadVaultModalData();
+}
+
+function closeExportSessionConfirmation() {
+    vaultModalSessionId = null;
+    const modal = document.getElementById("exportSessionConfirmModal");
+    if (modal) {
+        modal.classList.add("hidden");
+    }
+    closeVaultCreateFolderSubmodal();
+}
+
+async function exportSessionById(sessionId, targetFolderId, title, description) {
+    const session = (typeof sessions !== "undefined" && Array.isArray(sessions)) ? sessions.find(s => s.id === sessionId) : null;
 
     if (!session) {
         alert("Session not found.");
@@ -2538,97 +2721,164 @@ async function exportSessionById(sessionId) {
         return;
     }
 
-    const buttonState = {
-        disabled: exportSessionBtn?.disabled,
-        text: exportSessionBtn?.textContent
-    };
+    const confirmBtn = document.getElementById("confirmExportSessionBtn");
 
     try {
-
-        if (exportSessionBtn) {
-            exportSessionBtn.disabled = true;
-            exportSessionBtn.textContent = "Exporting...";
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "Saving...";
         }
-
-        // -------------------------------------------------
-        // SEND EXPORT REQUEST
-        // -------------------------------------------------
 
         const response = await fetch(
-            `/api/chat/session/${encodeURIComponent(sessionId)}/export`
+            `/api/chat/session/${encodeURIComponent(sessionId)}/export`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    targetFolderId: targetFolderId || 0,
+                    title: title || session.title,
+                    description: description || ""
+                })
+            }
         );
-
-        // -------------------------------------------------
-        // CHECK RESPONSE
-        // -------------------------------------------------
 
         if (!response.ok) {
-
-            const errorText =
-                await response.text();
-
-            throw new Error(
-                errorText || "Failed to move session."
-            );
+            const errorText = await response.text();
+            throw new Error(errorText || "Failed to move session.");
         }
 
-        // -------------------------------------------------
-        // READ JSON RESPONSE
-        // -------------------------------------------------
-
-        const result =
-            await response.json();
-
-        // -------------------------------------------------
-        // SUCCESS
-        // -------------------------------------------------
+        const result = await response.json();
 
         if (result.success) {
-
-            showSessionNotification(
-                "Session moved successfully to Session Vault."
-            );
-
-            console.log(
-                "Session moved:",
-                result
-            );
-
-            // Remove exported session from Chat UI
+            closeExportSessionConfirmation();
+            showSessionNotification("Session moved successfully to Session Vault.");
             await loadSessions();
         } else {
-
-            throw new Error(
-                result.message ||
-                "Session export failed."
-            );
+            throw new Error(result.message || "Session export failed.");
         }
-
-    }
-    catch (error) {
-
-        console.error(
-            "Session export failed:",
-            error
-        );
-
-        showSessionNotification(
-            "Failed to move session.",
-            true
-        );
-
-    }
-    finally {
-
-        if (exportSessionBtn) {
-
-            exportSessionBtn.disabled =
-                buttonState.disabled;
-
-            exportSessionBtn.textContent =
-                buttonState.text;
+    } catch (error) {
+        console.error("Session export failed:", error);
+        showSessionNotification("Failed to move session.", true);
+    } finally {
+        if (confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "Save Session";
         }
     }
+}
+
+// Wire Save Session to Vault UI Events once DOM is ready or immediately
+function initVaultExportModalEvents() {
+    // Title input changes breadcrumb
+    document.getElementById("vaultExportSessionTitle")?.addEventListener("input", () => {
+        updateVaultModalBreadcrumb();
+    });
+
+    // Search input filters table
+    document.getElementById("vaultExportSearch")?.addEventListener("input", (e) => {
+        vaultModalSearchTerm = e.target.value;
+        renderVaultModalTable();
+    });
+
+    // Close & Cancel buttons
+    document.getElementById("cancelExportSessionBtn")?.addEventListener("click", () => {
+        closeExportSessionConfirmation();
+    });
+
+    document.getElementById("closeVaultExportModalBtn")?.addEventListener("click", () => {
+        closeExportSessionConfirmation();
+    });
+
+    // Create New Folder Submodal buttons
+    document.getElementById("cancelVaultNewFolderBtn")?.addEventListener("click", () => {
+        closeVaultCreateFolderSubmodal();
+    });
+
+    document.getElementById("confirmVaultNewFolderBtn")?.addEventListener("click", async () => {
+        const nameInput = document.getElementById("vaultNewFolderName");
+        const descInput = document.getElementById("vaultNewFolderDesc");
+        const btn = document.getElementById("confirmVaultNewFolderBtn");
+
+        const name = (nameInput?.value || "").trim();
+        const desc = (descInput?.value || "").trim();
+
+        if (!name) {
+            alert("Please enter a folder name.");
+            nameInput?.focus();
+            return;
+        }
+
+        if (btn) {
+            btn.disabled = true;
+            btn.style.opacity = "0.5";
+            btn.style.cursor = "not-allowed";
+        }
+
+        try {
+            const rootId = vaultModalRootItem ? vaultModalRootItem.id : 0;
+            const res = await fetch("/api/databank/items", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: name,
+                    parentId: rootId,
+                    type: "Folder",
+                    myRef: desc
+                })
+            });
+
+            if (!res.ok) {
+                const err = await res.text();
+                throw new Error(err || "Failed to create folder");
+            }
+
+            const createdFolder = await res.json();
+            closeVaultCreateFolderSubmodal();
+
+            // Refresh items and select the new folder
+            await loadVaultModalData();
+            if (createdFolder && createdFolder.id) {
+                vaultModalSelectedFolderId = createdFolder.id;
+                vaultModalSelectedFolderName = createdFolder.name;
+                renderVaultModalTable();
+                updateVaultModalBreadcrumb();
+            }
+
+            if (typeof showSessionNotification === "function") {
+                showSessionNotification(`Folder "${name}" created successfully.`);
+            }
+        } catch (err) {
+            console.error("Failed to create folder in vault:", err);
+            alert(err.message || "Failed to create folder.");
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.style.opacity = "";
+                btn.style.cursor = "";
+            }
+        }
+    });
+
+    // Save Session button
+    document.getElementById("confirmExportSessionBtn")?.addEventListener("click", async () => {
+        if (!vaultModalSessionId) {
+            closeExportSessionConfirmation();
+            return;
+        }
+
+        const sessionId = vaultModalSessionId;
+        const title = (document.getElementById("vaultExportSessionTitle")?.value || "").trim();
+        const desc = (document.getElementById("vaultExportSessionDesc")?.value || "").trim();
+        const targetFolderId = vaultModalSelectedFolderId;
+
+        await exportSessionById(sessionId, targetFolderId, title, desc);
+    });
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initVaultExportModalEvents);
+} else {
+    initVaultExportModalEvents();
 }
 
 // -----------------------------------------------------

@@ -17,7 +17,7 @@ public class WordExtractor : IDocumentExtractor
 
         var text =
             document.MainDocumentPart?
-            .Document
+            .Document?
             .Body?
             .InnerText ?? "";
 

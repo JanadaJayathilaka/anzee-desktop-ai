@@ -159,11 +159,11 @@ function buildTree(items) {
 async function fileRepoLoadFromServer() {
     try {
         const res = await fetch('/api/databank/items');
-        if (!res.ok) throw new Error('Failed to load data bank items');
+        if (!res.ok) throw new Error('Failed to load session vault items');
         fileRepoData = await res.json();
     } catch (e) {
         console.error(e);
-        showDataBankNotification('Could not load DataBank data.', true);
+        showDataBankNotification('Could not load Session Vault data.', true);
         fileRepoData = [];
     }
 }
@@ -185,7 +185,7 @@ function fileRepoRenderTable() {
         // Folders use their own level color; Files inherit their parent folder's level color
         const colorLevel = isFolder ? node.level : node.parentLevel;
         const itemColor = getLevelColor(colorLevel);
-        const isRoot = (node.parentId === 0 && node.name === 'Root');
+        const isRoot = (node.parentId === 0);
         const isExpanded = expandedState[node.id] !== false;
         const canRestore = !isFolder && (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1');
 
@@ -218,8 +218,8 @@ function fileRepoRenderTable() {
             <td><span style="color:#475569;">${node.attachedOn || ''}</span></td>
             <td>
                 <div class="fileRepo-actions">
-                    ${isFolder
-                ? `<button class="fileRepo-actionBtn" onclick="fileRepoOpenAddModal(${node.id})" title="Add item">
+                    ${isRoot
+                ? `<button class="fileRepo-actionBtn" onclick="fileRepoOpenAddModal(${node.id})" title="Add folder">
                                <i class="material-icons" style="color:${getLevelColor(node.level)};font-size:19px;">add_circle</i>
                            </button>`
                 : `<div style="width:26px;display:inline-block;"></div>`}
@@ -288,7 +288,8 @@ function getNodeLevel(id) {
 function fileRepoOpenAddModal(parentId = null) {
     fileRepoEditMode = false;
     fileRepoEditItemId = null;
-    fileRepoCurrentParent = parentId;
+    const rootItem = fileRepoData.find(f => f.parentId === 0);
+    fileRepoCurrentParent = rootItem ? rootItem.id : (parentId || 0);
     fileRepoSelectedFile = null;
 
     const modal = document.getElementById('fileRepoAddModal');
@@ -301,40 +302,17 @@ function fileRepoOpenAddModal(parentId = null) {
     const refInput = document.getElementById('fileRepoMyRef');
     if (refInput) refInput.value = '';
 
-    const itemTypeSelect = document.getElementById('fileRepoItemType');
-    if (itemTypeSelect) {
-        itemTypeSelect.value = 'folder';
-        itemTypeSelect.disabled = false;
-    }
-
-    const fileTypeSelect = document.getElementById('fileRepoFileType');
-    if (fileTypeSelect) fileTypeSelect.value = 'MD';
-
-    const fileTypeGroup = document.getElementById('fileRepoFileTypeGroup');
-    if (fileTypeGroup) fileTypeGroup.style.display = 'none';
-
-    const fileSelectionGroup = document.getElementById('fileRepoFileSelectionGroup');
-    if (fileSelectionGroup) fileSelectionGroup.style.display = 'none';
-
-    const fileNameLabel = document.getElementById('FileRepo_UploadedFileName');
-    if (fileNameLabel) fileNameLabel.textContent = 'No file chosen';
-
-    // If parent is at level 3 or deeper → force file only
-    const parentLevel = getNodeLevel(parentId);
-    if (parentLevel >= 3) {
-        if (itemTypeSelect) {
-            itemTypeSelect.value = 'file';
-            itemTypeSelect.disabled = true;
-        }
-        if (fileTypeGroup) fileTypeGroup.style.display = 'block';
-        if (fileSelectionGroup) fileSelectionGroup.style.display = 'block';
-    }
-
     const modalTitle = document.getElementById('fileRepoModalTitle');
-    if (modalTitle) modalTitle.textContent = 'Add to Data Bank';
+    if (modalTitle) modalTitle.textContent = 'Add Folder';
+
+    const modalSubtitle = document.getElementById('fileRepoModalSubtitle');
+    if (modalSubtitle) {
+        modalSubtitle.textContent = 'Create a folder in the session vault';
+        modalSubtitle.style.display = 'block';
+    }
 
     const submitBtn = document.getElementById('fileRepoSubmitBtn');
-    if (submitBtn) submitBtn.textContent = 'Upload';
+    if (submitBtn) submitBtn.textContent = 'Create';
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -370,7 +348,13 @@ function fileRepoOpenEditModal(itemId) {
     if (fileSelectionGroup) fileSelectionGroup.style.display = 'none';
 
     const modalTitle = document.getElementById('fileRepoModalTitle');
-    if (modalTitle) modalTitle.textContent = 'Update Item';
+    if (modalTitle) modalTitle.textContent = item.type === 'Folder' ? 'Edit Folder' : 'Edit Item';
+
+    const modalSubtitle = document.getElementById('fileRepoModalSubtitle');
+    if (modalSubtitle) {
+        modalSubtitle.textContent = '';
+        modalSubtitle.style.display = 'none';
+    }
 
     const submitBtn = document.getElementById('fileRepoSubmitBtn');
     if (submitBtn) submitBtn.textContent = 'Update';
@@ -438,21 +422,40 @@ async function fileRepoSubmitItem({
         return { success: false, code: 'Er01', message: 'Item name is required.' };
     }
 
+    const trimmedName = itemName.trim();
+
     // EDIT PART
     if (operation === 'edit') {
         try {
             const item = fileRepoData.find(f => f.id === itemId);
+
+            // Enforce folder name uniqueness within same parent
+            if (item && item.type === 'Folder') {
+                const duplicate = fileRepoData.some(f =>
+                    f.id !== itemId &&
+                    f.parentId === item.parentId &&
+                    f.type === 'Folder' &&
+                    f.name.trim().toLowerCase() === trimmedName.toLowerCase()
+                );
+                if (duplicate) {
+                    return { success: false, code: 'Er10', message: `A folder named "${trimmedName}" already exists in this location.` };
+                }
+            }
+
             const res = await fetch(`/api/databank/items/${itemId}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     id: itemId,
-                    name: itemName.trim(),
+                    name: trimmedName,
                     myRef: myRef.trim(),
                     attachedBy: item ? item.attachedBy : ''
                 })
             });
-            if (!res.ok) return { success: false, code: 'Er02', message: 'Failed to update item.' };
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                return { success: false, code: 'Er02', message: err.error || 'Failed to update item.' };
+            }
             await fileRepoLoadFromServer();
             return { success: true, code: 'OK01', message: 'Item updated successfully.', itemId };
         } catch (error) {
@@ -462,16 +465,30 @@ async function fileRepoSubmitItem({
 
     // ADD FOLDER
     if (operation === 'add' && itemType === 'folder') {
-        if (!parentId) {
+        if (!parentId && parentId !== 0) {
             return { success: false, code: 'Er04', message: 'Parent folder is required.' };
         }
+
+        // Enforce folder name uniqueness within target parent
+        const duplicate = fileRepoData.some(f =>
+            f.parentId === parentId &&
+            f.type === 'Folder' &&
+            f.name.trim().toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (duplicate) {
+            return { success: false, code: 'Er10', message: `A folder named "${trimmedName}" already exists in this location.` };
+        }
+
         try {
             const res = await fetch('/api/databank/items', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: itemName.trim(), parentId, myRef: myRef.trim(), type: 'Folder' })
+                body: JSON.stringify({ name: trimmedName, parentId, myRef: myRef.trim(), type: 'Folder' })
             });
-            if (!res.ok) return { success: false, code: 'Er05', message: 'Failed to create folder.' };
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                return { success: false, code: 'Er05', message: err.error || 'Failed to create folder.' };
+            }
             const data = await res.json();
             return { success: true, code: 'OK02', message: 'Folder created successfully.', itemId: data.id };
         } catch (error) {
@@ -484,17 +501,20 @@ async function fileRepoSubmitItem({
         if (!file) {
             return { success: false, code: 'Er07', message: 'File is required.' };
         }
-        if (!parentId) {
+        if (!parentId && parentId !== 0) {
             return { success: false, code: 'Er04', message: 'Parent folder is required.' };
         }
         const fd = new FormData();
         fd.append('file', file);
         fd.append('parentId', parentId);
-        fd.append('name', itemName.trim());
+        fd.append('name', trimmedName);
         fd.append('myRef', myRef.trim());
         try {
             const res = await fetch('/api/databank/upload', { method: 'POST', body: fd });
-            if (!res.ok) return { success: false, code: 'Er08', message: 'File upload failed.' };
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                return { success: false, code: 'Er08', message: err.error || 'File upload failed.' };
+            }
             const data = await res.json();
             return { success: true, code: 'OK03', message: 'File uploaded successfully.', itemId: data.id };
         } catch (error) {
@@ -537,10 +557,11 @@ async function fileRepoSubmitModal({
     // Per-code message overrides
     const errorMessages = {
         Er01: result.message,
-        Er08: 'Please try uploading the file again.'
+        Er08: 'Please try uploading the file again.',
+        Er10: result.message
     };
 
-    const toNotify = ['Er01', 'Er04', 'Er07', 'Er08'];
+    const toNotify = ['Er01', 'Er04', 'Er07', 'Er08', 'Er10'];
     if (toNotify.includes(result.code)) {
         showDataBankNotification(errorMessages[result.code] ?? result.message, true);
     } else {
@@ -621,7 +642,7 @@ async function fileRepoRestoreItem(itemId) {
         // Restore was successful
 await loadSessions();
 
-// Automatically remove the exported HTML from Data Bank
+// Automatically remove the exported HTML from Session Vault
 const deleteResponse = await fetch(
     `/api/databank/items/${itemId}`,
     {
@@ -631,11 +652,11 @@ const deleteResponse = await fetch(
 
 if (!deleteResponse.ok) {
     throw new Error(
-        "Session restored, but the Data Bank item could not be removed."
+        "Session restored, but the Session Vault item could not be removed."
     );
 }
 
-// Refresh Data Bank
+// Refresh Session Vault
 await fileRepoLoadFromServer();
 fileRepoRenderTable();
 

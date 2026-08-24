@@ -120,14 +120,17 @@ public class DataBankRepository
     // -------------------------------------------------------
 
     /// <summary>
-    /// Inserts the Root folder if the table has no root entry yet.
+    /// Inserts the Sessions root folder if the table has no root entry yet.
     /// </summary>
     public async Task EnsureRootExists()
     {
         using var db = _database.OpenConnection();
 
+        await db.ExecuteAsync(
+            "UPDATE DataBankItems SET Name = 'Sessions' WHERE ParentId = 0 AND Name = 'Root'");
+
         var count = await db.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM DataBankItems WHERE ParentId = 0 AND Name = 'Root'");
+            "SELECT COUNT(*) FROM DataBankItems WHERE ParentId = 0 AND Name = 'Sessions'");
 
         if (count == 0)
         {
@@ -135,7 +138,7 @@ public class DataBankRepository
                 @"INSERT INTO DataBankItems
                   (Name, Path, ParentId, Type, FileExtension, FileSize, MyRef, AttachedBy, IsSession, AttachedOn)
                   VALUES
-                  ('Root', '', 0, 'Folder', '', '', '', 'System', 0, @AttachedOn)",
+                  ('Sessions', '', 0, 'Folder', '', '', '', 'System', 0, @AttachedOn)",
                 new { AttachedOn = DateTime.UtcNow.ToString("yyyy-MM-dd") });
         }
     }

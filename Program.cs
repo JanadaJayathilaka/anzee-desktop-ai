@@ -108,7 +108,10 @@ try
 
     database.CreateTables();
 
-    Console.WriteLine("Database created successfully.");
+    var dataBankRepo = scope.ServiceProvider.GetRequiredService<DataBankRepository>();
+    await dataBankRepo.EnsureRootExists();
+
+    Console.WriteLine("Database and DataBank initialized successfully.");
 
     Console.WriteLine("Ensuring License database schema is up-to-date...");
     var connStr = app.Configuration["LicenseDb"];
@@ -873,25 +876,26 @@ if (message.Images != null &&
 
 
     // =========================================================
-    // 2. FIND / CREATE DATA BANK ROOT
+    // 2. FIND / CREATE SESSIONS ROOT
     // =========================================================
 
+    await dataBankRepository.EnsureRootExists();
     var allItems = await dataBankRepository.GetAllItems();
 
-    var root = allItems.FirstOrDefault(x =>
+    var sessionsRoot = allItems.FirstOrDefault(x =>
         x.ParentId == 0 &&
-        x.Name == "Root" &&
+        (x.Name == "Sessions" || x.Name == "Root") &&
         x.Type == "Folder");
 
-    if (root == null)
+    if (sessionsRoot == null)
     {
-        root = await dataBankRepository.AddItem(new DataBankItem
+        sessionsRoot = await dataBankRepository.AddItem(new DataBankItem
         {
-            Name = "Root",
+            Name = "Sessions",
             ParentId = 0,
             Type = "Folder",
             FileExtension = "",
-            Path = "",
+            Path = sessionsDirectory,
             FileSize = "",
             MyRef = "",
             AttachedBy = Environment.MachineName,
@@ -903,62 +907,27 @@ if (message.Images != null &&
     }
 
     // =========================================================
-    // 3. FIND / CREATE "Sessions" FOLDER
+    // 3. REMOVE OLD SESSION RECORD + PHYSICAL FILES
     // =========================================================
 
-    var sessionsDataBankFolder = allItems.FirstOrDefault(x =>
-        x.ParentId == root.Id &&
-        x.Name == "Sessions" &&
-        x.Type == "Folder");
-
-    if (sessionsDataBankFolder == null)
-    {
-        sessionsDataBankFolder = await dataBankRepository.AddItem(new DataBankItem
-        {
-            Name = "Sessions",
-            ParentId = root.Id,
-            Type = "Folder",
-            FileExtension = "",
-            Path = sessionsDirectory,
-            FileSize = "",
-            MyRef = "Exported chat sessions",
-            AttachedBy = Environment.MachineName,
-            AttachedOn = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-            IsSession = true
-        });
-    }
-
-    // =========================================================
-    // 4. REMOVE OLD SESSION RECORD + PHYSICAL FILES
-    // =========================================================
-
-    var oldSessionFolder = allItems.FirstOrDefault(x =>
-        x.ParentId == sessionsDataBankFolder.Id &&
-        x.MyRef == $"Session ID: {session.Id}" &&
+    var oldSessionItem = allItems.FirstOrDefault(x =>
+        (x.ParentId == sessionsRoot.Id || x.MyRef == $"Exported session {session.Id}") &&
+        x.MyRef == $"Exported session {session.Id}" &&
         x.IsSession == true);
 
-    if (oldSessionFolder != null)
+    if (oldSessionItem != null)
     {
         var oldPaths =
-            await dataBankRepository.DeleteWithChildren(oldSessionFolder.Id);
+            await dataBankRepository.DeleteWithChildren(oldSessionItem.Id);
 
         foreach (var path in oldPaths)
         {
             if (string.IsNullOrWhiteSpace(path))
                 continue;
 
-            var directory = Path.GetDirectoryName(path);
-
-            if (directory != null && Directory.Exists(directory))
+            if (File.Exists(path))
             {
-                try
-                {
-                    Directory.Delete(directory, true);
-                }
-                catch
-                {
-                    // Best-effort physical cleanup.
-                }
+                try { File.Delete(path); } catch { }
             }
         }
     }
@@ -1013,7 +982,7 @@ if (message.Images != null &&
 
 
 // =========================================================
-// 5. SAVE HTML DIRECTLY INSIDE "Sessions"
+// 5. SAVE HTML DIRECTLY INSIDE "Sessions" ROOT
 // =========================================================
 
 DataBankItem exportedFile;
@@ -1024,7 +993,7 @@ await using (var tempStream = File.OpenRead(tempFilePath))
         dataBankRepository,
         tempStream,
         fileName,
-        sessionsDataBankFolder.Id,
+        sessionsRoot.Id,
         SanitizeFileName(session.Title),
         $"Exported session {session.Id}",
         true,
@@ -1635,46 +1604,42 @@ if (Directory.Exists(folder))
 app.MapGet("/api/databank/items",
 async (DataBankRepository dataBankRepository) =>
 {
+    await dataBankRepository.EnsureRootExists();
     var items = await dataBankRepository.GetAllItems();
-
-    // Create Root folder if it does not exist
-    var root = items.FirstOrDefault(x =>
-        x.ParentId == 0 &&
-        x.Name == "Root" &&
-        x.Type == "Folder");
-
-    if (root == null)
-    {
-        var rootItem = new DataBankItem
-        {
-            Name = "Root",
-            ParentId = 0,
-            Type = "Folder",
-            FileExtension = "",
-            Path = "",
-            FileSize = "",
-            MyRef = "",
-            AttachedBy = Environment.MachineName,
-            AttachedOn = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-            IsSession = false
-        };
-
-        await dataBankRepository.AddItem(rootItem);
-
-        // Reload so the newly created Root is returned
-        items = await dataBankRepository.GetAllItems();
-    }
-
     return Results.Ok(items);
 });
 
-// POST add a folder
+// POST add a folder (only allowed directly under root Sessions folder)
 app.MapPost("/api/databank/items",
 async (DataBankItem item, DataBankRepository dataBankRepository) =>
 {
     if (string.IsNullOrWhiteSpace(item.Name))
         return Results.BadRequest(new { error = "Name is required." });
 
+    var trimmedName = item.Name.Trim();
+    var allItems = await dataBankRepository.GetAllItems();
+    var root = allItems.FirstOrDefault(x => x.ParentId == 0 && (x.Name == "Sessions" || x.Name == "Root"));
+
+    // Ensure folder is added directly under root (no nested folders)
+    if (root != null && item.ParentId != root.Id && item.ParentId != 0)
+    {
+        return Results.BadRequest(new { error = "Nested folders are not allowed. Folders can only be created under Sessions." });
+    }
+
+    if (root != null && item.ParentId == 0)
+    {
+        item.ParentId = root.Id;
+    }
+
+    // Enforce unique folder names under root
+    if (allItems.Any(x => x.ParentId == item.ParentId &&
+                          x.Type == "Folder" &&
+                          string.Equals(x.Name.Trim(), trimmedName, StringComparison.OrdinalIgnoreCase)))
+    {
+        return Results.BadRequest(new { error = $"A folder named '{trimmedName}' already exists." });
+    }
+
+    item.Name = trimmedName;
     item.Type = "Folder";
     item.FileExtension = "";
     item.Path = "";
@@ -1733,7 +1698,31 @@ async (int id, DataBankItem patch, DataBankRepository dataBankRepository) =>
     if (existing == null)
         return Results.NotFound();
 
-    existing.Name       = patch.Name;
+    // Guard: root cannot be renamed
+    if (existing.ParentId == 0 && (existing.Name == "Sessions" || existing.Name == "Root"))
+    {
+        if (patch.Name != null && patch.Name.Trim() != "Sessions")
+            return Results.BadRequest(new { error = "The Sessions root folder cannot be renamed." });
+    }
+
+    if (existing.Type == "Folder" && !string.IsNullOrWhiteSpace(patch.Name))
+    {
+        var trimmedName = patch.Name.Trim();
+        var allItems = await dataBankRepository.GetAllItems();
+        if (allItems.Any(x => x.Id != id &&
+                              x.ParentId == existing.ParentId &&
+                              x.Type == "Folder" &&
+                              string.Equals(x.Name.Trim(), trimmedName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Results.BadRequest(new { error = $"A folder named '{trimmedName}' already exists in this location." });
+        }
+        existing.Name = trimmedName;
+    }
+    else if (!string.IsNullOrWhiteSpace(patch.Name))
+    {
+        existing.Name = patch.Name.Trim();
+    }
+
     existing.MyRef      = patch.MyRef;
     if (!string.IsNullOrWhiteSpace(patch.AttachedBy))
     {
@@ -1757,9 +1746,9 @@ async (int id, DataBankRepository dataBankRepository) =>
     if (item == null)
         return Results.NotFound();
 
-    // Guard: do not allow deleting the Root row
-    if (item.ParentId == 0 && item.Name == "Root")
-        return Results.BadRequest(new { error = "The Root folder cannot be deleted." });
+    // Guard: do not allow deleting the Sessions root row
+    if (item.ParentId == 0 && (item.Name == "Sessions" || item.Name == "Root"))
+        return Results.BadRequest(new { error = "The Sessions folder cannot be deleted." });
 
     var paths = await dataBankRepository.DeleteWithChildren(id);
 
@@ -2243,6 +2232,7 @@ async (
             Street1: "",
             Street2: "",
             City: "",
+            State: "",
             Quantity: null);
 
         await db.InsertUserAsync(newUser);
@@ -2509,6 +2499,7 @@ app.MapPost("/api/payment/process", async (
                 Street1: "",
                 Street2: "",
                 City: "",
+                State: "",
                 Quantity: null);
 
             var newId = await db.InsertUserAsync(newUser);
@@ -2753,6 +2744,7 @@ app.MapGet("/api/payment/stripe-success", async (
                         Street1: "",
                         Street2: "",
                         City: "",
+                        State: "",
                         Quantity: null);
 
                     var newId = await db.InsertUserAsync(newUser);

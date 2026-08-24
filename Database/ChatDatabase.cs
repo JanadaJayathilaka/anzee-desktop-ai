@@ -254,7 +254,7 @@ CREATE TABLE IF NOT EXISTS DataBankItems
     FileSize        TEXT NOT NULL DEFAULT '',
     MyRef           TEXT NOT NULL DEFAULT '',
     AttachedBy      TEXT NOT NULL DEFAULT '',
-    IsSession       BOOLEAN NOT NULL DEFAULT false,
+    IsSession       INTEGER NOT NULL DEFAULT 0,
     AttachedOn      TEXT NOT NULL DEFAULT ''
 );
 
@@ -297,12 +297,67 @@ catch
 
         try
         {
+            db.Execute(@"
+                CREATE TABLE IF NOT EXISTS DataBankItems
+                (
+                    Id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Name            TEXT NOT NULL DEFAULT '',
+                    Path            TEXT NOT NULL DEFAULT '',
+                    ParentId        INTEGER NOT NULL DEFAULT 0,
+                    Type            TEXT NOT NULL DEFAULT '',
+                    FileExtension   TEXT NOT NULL DEFAULT '',
+                    FileSize        TEXT NOT NULL DEFAULT '',
+                    MyRef           TEXT NOT NULL DEFAULT '',
+                    AttachedBy      TEXT NOT NULL DEFAULT '',
+                    IsSession       INTEGER NOT NULL DEFAULT 0,
+                    AttachedOn      TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS IX_DataBankItems_ParentId ON DataBankItems(ParentId);
+            ");
+        }
+        catch
+        {
+            // Column or table already exists
+        }
+
+        try
+        {
             db.Execute(
                 "ALTER TABLE DataBankItems ADD COLUMN IsSession INTEGER NOT NULL DEFAULT 0;");
         }
         catch
         {
             // Column already exists
+        }
+
+        try
+        {
+            db.Execute(
+                "UPDATE DataBankItems SET Name = 'Sessions' WHERE ParentId = 0 AND Name = 'Root';");
+        }
+        catch
+        {
+            // Table might not exist or already updated
+        }
+
+        try
+        {
+            var count = db.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM DataBankItems WHERE ParentId = 0 AND Name = 'Sessions';");
+
+            if (count == 0)
+            {
+                db.Execute(
+                    @"INSERT INTO DataBankItems
+                      (Name, Path, ParentId, Type, FileExtension, FileSize, MyRef, AttachedBy, IsSession, AttachedOn)
+                      VALUES
+                      ('Sessions', '', 0, 'Folder', '', '', '', 'System', 0, @AttachedOn);",
+                    new { AttachedOn = DateTime.UtcNow.ToString("yyyy-MM-dd") });
+            }
+        }
+        catch
+        {
+            // Best effort
         }
 
     }

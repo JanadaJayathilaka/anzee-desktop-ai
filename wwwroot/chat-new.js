@@ -2586,7 +2586,7 @@ async function exportSessionById(sessionId) {
         if (result.success) {
 
             showSessionNotification(
-                "Session moved successfully to Data Bank."
+                "Session moved successfully to Session Vault."
             );
 
             console.log(

@@ -1,0 +1,4201 @@
+
+"use strict";
+
+let popupCount = 0;
+let currentX = 0;
+let currentY = 0;
+const gap = 10; // Gap between popups
+
+
+
+let isMouseDown = false; // Track if the mouse is being held down
+let isMovedOrResized = false;
+
+let intChatPopOpened;
+
+let isUploaderReady = false;
+
+
+$(document).on('click', '#dChatMainChBxs .clsNewMesReceived', function () {
+
+    $(this).removeClass("clsNewMesReceived");
+
+});
+
+$(document).on('input', '#dChatMainChBxs .clsvInputArea', function () {
+    $(this).closest('.clsChatUsersList').find(".clsNewMesReceived").removeClass('clsNewMesReceived');
+});
+
+
+$(document).on('click', '#dChatUsersListUsers .clsChatUsersList', function () {
+
+
+
+
+    const sUID = $(this).attr("data-id");
+    const iGrp = $(this).attr("data-grp");
+
+
+    let iOldCnt = parseInt($("#sChatCntMain").attr("data-cnt"));
+    let iItemCnt = parseInt($(this).find(".clsChatCnt").attr("data-cnt"));
+
+    let iNewCnt = iOldCnt - iItemCnt;
+
+
+    $("#delClearAllChats").css({
+        "opacity": "1",
+        "cursor": "pointer",
+        "index": "999"
+    });
+
+
+
+    if (iNewCnt < 0)
+        iNewCnt = 0;
+
+    $("#sChatCntMain")
+        .attr("data-cnt", iNewCnt)
+        .text(iNewCnt)
+        .removeAttr(`data-cnt_${sUID}`)
+        .attr('data-datatime', dateFormat(new Date()));
+
+
+
+    if (iNewCnt == 0)
+        $("#sChatCntMain")
+            .css("visibility", "hidden");
+
+    $(`#dChatUsersList .clsChatUsersList[data-id='${sUID}'][data-grp='${iGrp}']`).find('.clsChatCnt')
+        .attr("data-cnt", "0")
+        .attr("data-grp", "0")
+        .text("0")
+        .css("visibility", "hidden");
+
+
+    $(this).find(".clsChatCnt").attr("data-cnt", "0");
+    $(this).find(".clsChatCnt").attr("data-grp", "0");
+
+
+    loadChatHistory(this)
+
+});
+
+
+function initUploadiFiveChat() {
+    $('#FileUpload_Chat').uploadifive({
+        'uploadScript': "fileUpload.ashx",
+        'buttonText': "",
+        'buttonClass': '',
+        'fileSizeLimit': 30240,
+        'auto': true,
+        'multi': false,
+        'removeCompleted': false,
+        'width': '22',
+        'method': 'post',
+        'overrideEvents': ['onProgress'],
+        'height': '43',
+
+        'onInit': function () {
+            isUploaderReady = true;
+        },
+
+        'onAddQueueItem': function (file) {
+            var fileName = file.name;
+            var ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
+
+            if (disallowedExtensions.includes(ext)) {
+                toastr[mes.type[mes.id.indexOf('5007')]](renameLevelsOfUnits(mes.detail[mes.id.indexOf('5007')]));
+                $('#FileUpload_Chat').uploadifive('cancel', file);
+            }
+        },
+
+        'onUploadComplete': function (file, data) {
+            let sData = "{ 'FN': '" + data + "', 'TP': 'CHT', 'ID': 0 }";
+
+            $.ajax({
+                type: "POST",
+                contentType: "application/json; charset=utf-8",
+                url: "Main.aspx/InsertUploadFile",
+                data: sData,
+                dataType: "json",
+                success: function (msg) {
+                    const sTo = $("#FileUpload_Chat").attr("data-to");
+                    const $Obj = $(`#dChatMainChBxs .clsChatPop[data-uid='${sTo}']`);
+                    const sMes = `<span class="clsComCenAtt clsMailAttBox" onclick="downloadFile('${data}')">${file.name}</span>`;
+                    insertChatLineN(sTo, $Obj.attr("data-grp"), sMes, new Date());
+                },
+                complete: function () {
+                    // Reset the input so the same file can be selected again
+                    $('#FileUpload_Chat').val('');
+                }
+            });
+        },
+
+        'onProgress': function (file, e) {
+            if (e.lengthComputable) {
+                const percent = Math.round((e.loaded / e.total) * 100);
+                $(".progressFileUpload").show();
+                $(".progressFileUploadBar").css("width", percent + "%");
+
+                if (percent >= 100) {
+                    $(".progressFileUpload").hide();
+                    $(".progressFileUploadBar").css("width", "0px");
+                }
+            }
+        }
+    });
+}
+
+
+$(document).ready(function () {
+
+
+    initUploadiFiveChat();
+
+    setTimeout(function () {
+        getPendingChatsNos();
+    }, 3000);
+
+
+
+    $("#dChatMainChBxs")
+        .on("mousedown", ".clsChatPop", function (event) {
+            let $popup = $(this);
+
+            // Mark mouse down
+            isMouseDown = true;
+
+            // Store the initial mouse position and popup dimensions
+            $popup.data("startX", event.pageX);
+            $popup.data("startY", event.pageY);
+            $popup.data("startWidth", $popup.width());
+            $popup.data("startHeight", $popup.height());
+            isMovedOrResized = false; // Reset flag
+        })
+        .on("mousemove", ".clsChatPop", function (event) {
+            let $popup = $(this);
+
+            if (!isMouseDown) return; // Only track when the mouse is held down
+
+            // Detect movement (moving the popup)
+            if (
+                Math.abs(event.pageX - $popup.data("startX")) > 5 ||
+                Math.abs(event.pageY - $popup.data("startY")) > 5
+            ) {
+                isMovedOrResized = true;
+                $popup.data("startX", event.pageX); // Update start position for move
+                $popup.data("startY", event.pageY);
+            }
+
+            // Detect resizing (width/height change)
+            let newWidth = $popup.width();
+            let newHeight = $popup.height();
+            let startWidth = $popup.data("startWidth");
+            let startHeight = $popup.data("startHeight");
+
+
+
+
+            if (newWidth !== startWidth || newHeight !== startHeight) {
+                isMovedOrResized = true; // Mark as resized
+                $popup.data("startWidth", newWidth); // Update dimensions for resize
+                $popup.data("startHeight", newHeight);
+            }
+        })
+        .on("mouseup", ".clsChatPop", function () {
+            isMouseDown = false; // Reset mouse down flag
+
+            if (!isMovedOrResized) return; // Skip if no move or resize detected
+
+            // Wait 1 second after moving/resizing before calling the function
+            setTimeout(function () {
+                addRemoveCharPopOpened(); // Call function after 1 second
+            }, 1000);
+        })
+});
+
+function updateChatPopLocationSize() {
+
+    intChatPopOpened = setInterval(function () {
+
+
+        if ($("#dChatMain").css("display") == "block")
+            addRemoveCharPopOpened();
+        else
+            clearInterval(intChatPopOpened);
+    }, 2000);
+
+}
+
+
+function makeChatPopTopMostWhenClick() {
+
+    $('.clsChatPop').on('mousedown', function () {
+        $('.clsChatPop').each(function () {
+            $(this).css('z-index', 10);
+        });
+
+
+        var maxZIndex = Math.max.apply(null, $('.clsChatPop').map(function () {
+            return parseInt($(this).css('z-index')) || 10;
+        }).get());
+
+
+        $(this).css('z-index', maxZIndex + 1);
+    });
+}
+
+
+function loadChatPopHistoryAndPopThemAll() {
+
+    loaderShowHide("T");
+
+    let sPopLoc = ""
+
+    let x;
+    $.ajax({
+        type: "POST",
+        url: "Main.aspx/GetChatPopHistoryAndPopThemAll",
+        data: JSON.stringify({
+            WS: parseInt(my.selectedWorkSpace)
+        }),
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+
+            x = response.d;
+
+            $.each(response.d, function (index, popupData) {
+                let $popup = $(`#dChatMain_Users [data-grp='${popupData.Group}'][data-id='${popupData.ID}']`).trigger("click");
+                $popup.trigger("click");
+
+            });
+        },
+        complete: function () {
+
+            $("#dChatMainMovable").attr("data-lstld", "1")
+            loaderShowHide(false);
+
+            $.each(x, function (index, popupData) {
+
+                let $popup = $("#dChatMainChBxs .clsChatPop[data-uid='" + popupData.ID + "']");
+
+                if ($popup.length) {
+                    $popup.css({
+                        left: popupData.Left + "px",
+                        /* top: popupData.Top + "px",*/
+                        width: popupData.Width + "px",
+                        height: popupData.Height + "px",
+                        'z-index': popupData.Zindex + "px"
+                    });
+                }
+
+            });
+
+        },
+        error: function (xhr, status, error) {
+            console.error("Error retrieving chat popup history: " + error);
+        }
+    });
+
+}
+
+
+function openChatWindow(popNames) {
+
+
+    $(document).on("click", ".chatFilterBtn", function () {
+
+        $(".chatFilterBtn").removeClass("active");
+        $(this).addClass("active");
+
+        const value = $(this).attr("data-value");
+
+
+        selSrchSelectChatUsers_changed(value);
+    });
+
+
+
+
+    updateChatPopLocationSize();
+
+
+    if ($("#dChatMainMovable").attr("data-lstld") == undefined)
+        loadChatPopHistoryAndPopThemAll()
+
+    if ($("#sStatus_ChatMain").length >= 1) {
+        MaximizePerip('ChatMain');
+        return;
+    }
+
+    //  checkAndMinimizeOtherPerepheral('ChatMain');
+    //$("#spnReceivedChatNos").parent().hide();
+    //$("#spnReceivedChatNos").text("");
+
+    //let $dChatUsersList = $("#dChatUsersList");
+    //let sDiv = "";
+    //$.each(users.id, function (index, value) {
+    //    if (users.id[index] != my.id) {
+    //        let sName = users.firstName[index] + " " + users.lastName[index];
+    //        sDiv = sDiv + `
+    //        <div class='clsChatUsersList' data-grp='0' data-id='${users.id[index]}'>
+    //            ${createInitialsAvatarAndUserIDsWithCount(users.avatar[index], sName, users.id[index], users.sId[index], 0)}
+    //        </div>`
+
+    //    };
+    //});
+
+
+
+
+    //$.each(groups.grId, function (index, value) {
+
+
+
+    //    const iGrID = groups.grId[index]
+    //    let bUserInTheArray = false;
+    //    const grLen = groups.users.grId.length
+
+    //    for (let i = 0; i < grLen; i++) {
+
+    //        //  console.log(groups.users.grId[i])
+    //        if (groups.users.grId[i] == iGrID) {
+    //            if (groups.users.uId[i] == my.id)
+    //                bUserInTheArray = true;
+    //        }
+    //    }
+
+    //    // if (bUserInTheArray) {
+
+    //    if (groups.grSt[index] == "1") {
+    //        sDiv = sDiv + `<div class='clsChatUsersList' data-grp='1' data-id='${groups.grId[index]}'>
+    //                        ${createInitialsAvatarAndUserIDsWithCount('', groups.grNm[index], groups.grId[index], groups.grNm[index], 1)}
+    //                   </div>`}
+    //    //  }
+
+    //});
+
+
+    //$dChatUsersList.html(`
+
+    //    <div style='width:100%'>
+    //        <div style='width: 148px; display: flex;'>
+    //            <select onchange='selSrchSelectChatUsers_changed()' class='clsNoUnderLineSelect2' id='selSrchSelectChatUsers'>
+    //                     <option value='1'>All</option>
+    //                     <option value='2'>Groups</option>
+    //                     <option value='3'>Person to person</option>
+    //            </select>
+    //        </div>
+    //        <div class="srchDiv">
+    //            <i class="srchDivi material-icons prefix">search</i>
+    //            <input style='width:90px !important' class="srchDivInp" maxlength="40" id="tSrchChatPartners" type="text">
+    //        </div>
+
+
+    //    </div>
+    //    <div id="dChatUsersListUsers">
+    //        ${sDiv}
+    //    </div>
+
+    //    `
+    //);
+
+
+
+    // With this:
+    let sDivUsers = "";
+    let sDivGroups = "";
+
+    $.each(users.id, function (index, value) {
+        if (users.id[index] != my.id) {
+            let sName = users.firstName[index] + " " + users.lastName[index];
+            sDivUsers += `
+       <div class='clsChatUsersList' data-grp='0' data-id='${users.id[index]}'>
+        ${createInitialsAvatarAndUserIDsWithCount(users.avatar[index], sName, users.id[index], users.sId[index], 0, true)}      
+    </div>`;
+        }
+    });
+
+    $.each(groups.grId, function (index, value) {
+        const iGrID = groups.grId[index];
+        if (groups.grSt[index] == "1") {
+            sDivGroups += `
+         <div class='clsChatUsersList' data-grp='1' data-id='${groups.grId[index]}'>        
+        ${createInitialsAvatarAndUserIDsWithCount('', groups.grNm[index], groups.grId[index], groups.grNm[index], 1, true)} 
+    </div>`;
+        }
+    });
+
+    let $dChatUsersList = $("#dChatUsersList");
+
+    $dChatUsersList.html(`
+    <div style='width:100%'>        
+        <div style="display:flex;gap:2px;position: relative;top: -15px;">
+    <button class="chatFilterBtn active" data-value="1">All</button>
+    <button class="chatFilterBtn" data-value="3">Users</button>
+    <button class="chatFilterBtn" data-value="2">Groups</button>
+    
+</div>
+        <div class="srchDiv">
+            <i class="srchDivi material-icons prefix">search</i>
+            <input style='width:114px !important' class="srchDivInp" maxlength="40" id="tSrchChatPartners" type="text">                
+        </div>
+    </div>      
+    <div id="dChatUsersListUsers">
+        <div class="clsChatSectionHeader" data-section="users" style="padding: 12px 0px;font-size: 11px;">USERS</div>
+        <div id="dChatUsersSection">
+            ${sDivUsers}
+        </div>
+        <div class="clsChatSectionHeader" data-section="groups" style="margin-top:6px;padding: 12px 0px;font-size: 11px;">GROUPS</div>
+        <div id="dChatGroupsSection">
+            ${sDivGroups}
+        </div>
+    </div>      
+`);
+
+
+
+    // sortTheListBasedOnLastReceivedMessage();
+
+    switch (localStorage.getItem("selSrchSelectChatUsers")) {
+
+        case "2":
+        case "3":
+            $("#selSrchSelectChatUsers").val(localStorage.getItem("selSrchSelectChatUsers"))
+            break;
+
+
+    }
+
+    $("#selSrchSelectChatUsers").select2({
+        width: '100%'
+
+    }).trigger("change")
+    //$("#selSrchSelectChatUsers").material_select();
+
+
+
+    $('#sChatCntMain[data-cnt]').each(function () {
+        $.each(this.attributes, function () {
+            if (this.name.startsWith('data-cnt_')) {
+
+                var attrName = this.name;
+                var attrValue = $(this.ownerElement).attr(attrName);
+
+
+                let oObj = $(`#dChatUsersList .clsChatUsersList[data-id='${attrName.replace("data-cnt_", '')}'][data-grp="0"]`).find(".clsChatCnt");
+                oObj
+                    .attr("data-cnt", attrValue)
+                    .text(attrValue)
+                    .css("visibility", "visible")
+
+
+            }
+        });
+    });
+
+
+
+    const $dChatUsersListclsChatUsersList = $("#dChatUsersList .clsChatUsersList");
+    const $tSrchChatPartners = $("#tSrchChatPartners");
+
+
+
+    $tSrchChatPartners.on("input", function () {
+
+        var searchValue = $(this).val().toLowerCase();
+
+        $('#dChatUsersList .clsChatUsersId').each(function () {
+
+            var username = $(this).text().toLowerCase();
+
+
+            if (username.includes(searchValue)) {
+                $(this).closest('.clsChatUsersList').show();
+            } else {
+                $(this).closest('.clsChatUsersList').hide();
+            }
+        });
+
+        switch ($("#selSrchSelectChatUsers").val()) {
+
+            case "2":
+                $("#dChatUsersListUsers .clsChatUsersList:not([data-grp='1'])").hide();
+
+                break;
+
+            case "3":
+                $("#dChatUsersListUsers .clsChatUsersList[data-grp='1']").hide();
+                break;
+        }
+
+    })
+
+
+    sortTheListBasedOnLastReceivedMessage();
+
+    $(".chat-border-tag").each(function () {
+        const userID = $(this).attr("data-uid");
+        $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "0.5").css("pointer-events", "none");
+    });
+
+
+    updateOnlineBlobs();
+    updateActiveNowLabel();
+
+    const $dChatMain = $('#dChatMain')
+
+    $dChatMain.modal({
+        inDuration: 0,
+        outDuration: 0,
+        complete: function () {
+            $('#modMenu').modal('close');
+        },
+        dismissible: false,
+        opacity: 0,
+        ready: function (modal, trigger) {
+            $(".modal-overlay").hide(100);
+            makeModalDraggable('#dChatMain');
+            $dChatMain.css("top", "15px");
+
+            $dChatMain.resizable({
+                handles: 'e, s, se',
+                containment: 'document'
+            });
+
+        }
+    });
+
+    $dChatMain.modal('open');
+    modalToFront($dChatMain);
+
+}
+
+//function selSrchSelectChatUsers_changed() {
+
+//    $("#dChatUsersListUsers .clsChatUsersList").show();
+//    $("#tSrchChatPartners").focus().trigger("input");
+
+
+//    localStorage.setItem("selSrchSelectChatUsers", $("#selSrchSelectChatUsers").val());
+
+//    switch ($("#selSrchSelectChatUsers").val()) {
+
+//        case "2":
+//            $("#dChatUsersListUsers .clsChatUsersList:not([data-grp='1'])").hide();
+
+//            break;
+
+//        case "3":
+//            $("#dChatUsersListUsers .clsChatUsersList[data-grp='1']").hide();
+
+
+//            break;
+//    }
+
+//}
+
+
+function selSrchSelectChatUsers_changed(value) {
+
+    $("#dChatUsersListUsers .clsChatUsersList").show();
+    $(".clsChatSectionHeader").show();
+    $("#tSrchChatPartners").focus().trigger("input");
+
+    // store selected value
+    localStorage.setItem("selSrchSelectChatUsers", value);
+
+    switch (value) {
+
+        case "1": // All
+            break;
+
+        case "2":
+
+            $("#dChatUsersListUsers .clsChatUsersList:not([data-grp='1'])").hide();
+            $(".clsChatSectionHeader[data-section='users']").hide();
+            break;
+
+        case "3":
+            $("#dChatUsersListUsers .clsChatUsersList[data-grp='1']").hide();
+            $(".clsChatSectionHeader[data-section='groups']").hide();
+            break;
+    }
+}
+
+function addRemoveCharPopOpened() {
+
+    //console.log("start")
+
+    /* $("#dChatMainChBxs").scrollTop(0)*/
+
+    let popupsData = [];
+
+    $("#dChatMainChBxs .clsChatPop").each(function () {
+        let $popup = $(this);
+
+
+        let popupData = {
+            ID: $popup.attr("data-uid"),
+            Group: parseInt($popup.attr("data-grp")) || 0,
+            Left: parseInt($popup.position().left) || 0,
+            Top: parseInt($popup.position().top) || 0,
+            Width: parseInt($popup.outerWidth()) || 0,
+            Height: parseInt($popup.outerHeight()) || 0,
+            Zindex: parseInt($popup.css("z-index")) || 0
+        };
+        popupsData.push(popupData);
+    });
+
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/InsertUpdateChatPopOpenedClosed",
+        data: JSON.stringify({
+            Popups: popupsData, // Send all popups in one JSON array
+            WS: parseInt(my.selectedWorkSpace)
+        }),
+        dataType: "json",
+        success: function (msg) {
+            // Handle success
+        },
+        complete: function () {
+            // Handle completion
+            //console.log("end")
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+}
+
+function loadChatHistory(item) {
+
+
+
+    const sUID = $(item).attr("data-id");
+    const iGrp = $(item).attr("data-grp");
+
+    loaderShowHide("T");
+    addChatPopToMain(item);
+
+
+    const data = JSON.stringify({
+        iFrom: sUID,
+        Grp: iGrp,
+        WD: parseInt(my.selectedWorkSpace)
+    });
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetChatHistory",
+        data: data,
+        dataType: "json",
+        success: function (msg) {
+
+            var xmlDoc = $.parseXML(msg.d);
+
+            $(xmlDoc).find('A').each(function () {
+
+                if (iGrp == "0") {
+                    if ($(this).find('A2').text().trim() == my.id)
+                        appendToChatPop('Right', $(this).find('A4').text().trim(), sUID, $(this).find('A1').text().trim(), iGrp, sUID, 'D')
+                    else
+                        appendToChatPop('Left', $(this).find('A4').text().trim(), sUID, $(this).find('A1').text().trim(), iGrp, sUID, 'D')
+                }
+                else {
+                    if ($(this).find('A2').text().trim() == my.id)
+                        appendToChatPop('Right', $(this).find('A4').text().trim(), $(this).find('A2').text().trim(), $(this).find('A1').text().trim(), iGrp, sUID, 'D')
+                    else
+                        appendToChatPop('Left', $(this).find('A4').text().trim(), $(this).find('A2').text().trim(), $(this).find('A1').text().trim(), iGrp, sUID, 'D')
+
+                }
+            });
+
+        },
+        complete: function () {
+            loaderShowHide("F");
+
+            $('.clsChatPop').first().trigger("mousedown")
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+
+
+}
+//janada1023///////////////////////////////////
+function addChatPopToMain(item) {
+
+    const sUID = $(item).attr("data-id");
+    const sGrp = $(item).attr("data-grp");
+    const $dChatMainChBxs = $("#dChatMainChBxs");
+
+
+    if ($(`#dChatMainChBxs .clsChatPop[data-uid='${sUID}']`).length > 0)
+        return;
+
+    let sName = "";
+
+    $(item).css("opacity", ".5")
+
+    let iIndex = getIndexByIDEntity(sUID);
+
+    if (sGrp == 0)
+        sName = usersEnt.firstName[iIndex] + " " + usersEnt.lastName[iIndex];
+    else {
+        iIndex = getIndexByIDGroups(parseInt(sUID));
+        sName = groups.grNm[iIndex];
+    }
+
+
+
+    let iID = usersEnt.id[iIndex];
+    let sHead = createInitialsAvatarAndUserIDsWithCount(usersEnt.avatar[iIndex], sName, usersEnt.id[iIndex], usersEnt.sId[iIndex], 0)
+
+    if (sGrp == 1) {
+        iID = groups.grId[iIndex];
+        sHead = createInitialsAvatarAndUserIDsWithCount('', sName, groups.grId[iIndex], groups.grNm[iIndex], 1)
+    }
+
+    //    const sPop = `
+
+    //        <div class='clsChatPopMin' data-uid = '${sUID}'  style='display:none'>Hi</div>
+    //        <div class='clsChatPop' data-uid = '${sUID}' data-grp ='${sGrp}'>
+    //            <div class='titleBar' style='display:flex; justify-content:space-between; align-items:center;'>
+
+    //    <!-- LEFT SIDE -->
+    //    <div style="display:flex; align-items:center; gap:6px;">
+
+    //        <!-- Three vertical dots -->
+    //        <i class="material-icons clsChatMenuDots" style="cursor:pointer; font-size:18px;" onclick="openChatMenu(event, '${sUID}')"> more_vert
+    //        </i>
+
+    //        <!-- Avatar + Name -->
+    //        <div class='clsChatUsersList' data-grp='0' data-id='${iID}'>
+    //            ${sHead}
+    //        </div>
+
+    //    </div>
+
+    //    <!-- RIGHT SIDE -->
+    //    <div style='display:flex; align-items:center; gap:5px;'>
+    //        <img style="width:18px;" onclick="TargetMark(event, this,'CH',${iID})" src="images/picker.png?v=4" class="grdEditIcoFaws clsNoDarkTheme clsTarget_Mark" title="Mark" alt="Mark">
+
+    //        <i class="material-icons" style="cursor:pointer;" onclick="closeChatSmallPop(this)">close</i>
+    //    </div>
+
+    //</div>
+
+    //            <div class='clsChatPopContents'>
+
+    //                <div class='clsViewArea'>
+    //                </div>
+    //                <div contenteditable="true" class='clsvInputArea'    onkeypress="partnerIsTypingChatN(this); if(event.key === 'Enter') { event.preventDefault(); sendChatMessage('${iID}'); return false; }">
+    //                </div>
+    //                <div style='display:flex; gap:5px; padding:3px;'>
+    //                    <select class='clsTranslateLangSelect' style='display:block !important; visibility:visible !important; padding:3px; border:1px solid #ccc; border-radius:4px; font-size:12px; z-index:1001;'>
+
+    //                <option value='zh-TW'>Chinese</option>
+    //                    <option value='es'>Spanish</option>
+    //                    <option value='fr'>French</option>
+    //                    <option value='si'>Sinhala</option>
+    //                    <option value='ja'>Japanese</option>
+    //                    <option value='ko'>Korean</option>
+    //                    <option value='de'>German</option>
+    //                    <option value='it'>Italian</option>
+    //                     <option value='hi'>Hindi</option>
+    //</select>
+    //                    <button class='btntranslate' onclick='toggleTranslation(this)' style='padding:5px 10px; border:1px solid #ccc; border-radius:4px; cursor:pointer; font-size:12px; background:#f0f0f0;'>Translate</button>
+    //                </div>
+
+
+    //                <div class='clsFunctionArea'>
+    //                    <div data-emojiwasher=''>
+
+    //                    </div>
+    //                    <div style="display: block;width: 100%;">
+    //                        <span class='clsChatTyping'></span>
+    //                           <div title="Show/Hide date/time stamp of chat lines" style="opacity:.7;font-size: 12px;line-height: 20px;position: relative;top: -19px;">
+    //                           <span style='display:none'> Show Date/Time</span>
+    //                            <i onclick="toggleChatShowDateTime('${iID}')"  class="material-icons clsShowHideDTStmpIcn" style="cursor:pointer;line-height: 20px;font-size: 20px;opacity: .8;position: relative;top: 6px; display:none">visibility_off</i>
+    //                        </div>
+    //                    </div>
+    //                    <div>
+
+    //                    <span class="material-icons-outlined" onclick="sendAttachmentsToChat('${iID}')" style="cursor:pointer;transition: transform 0.3s ease-in-out;position: absolute;right: 50px;font-size: 1.3rem;opacity: 0.6;">attach_file</span>
+
+    //                         <img title="Send" onclick="sendChatMessage('${iID}')" style="cursor:pointer;transform: rotate(-25deg);transition: transform 0.3s ease-in-out;"  src="images/Send.png" />
+    //                    </div>
+
+    //                </div>
+
+    //            </div>
+
+    //        </div>`;
+
+
+    /*popup structure changed by chathuka start 2026/04/17*/
+
+
+    /*Split user initials for get random colors for chat title*/
+
+    const initials = sName.split(" ").map(n => n[0]).join("").substring(0, 2).toUpperCase();
+
+    const headerColor = getRandomBackgroundColor(initials);
+
+
+    const sPop = `
+<div class='clsChatPopMin' data-uid='${sUID}' style='display:none'>Hi</div>
+<div class='clsChatPop' data-uid='${sUID}' data-grp='${sGrp}' data-color='${headerColor}'
+     style="border-radius:16px; overflow:visible; box-shadow:0 8px 25px rgba(0,0,0,0.3); background:#f5f5f5; ${sGrp == '1' ? `border-top:5px solid ${headerColor} !important; border-bottom:8px solid ${headerColor} !important;` : ''}">
+
+    <!-- HEADER -->
+    <div class='titleBar'
+         style="background:${sGrp == '1' ? '#ffffff' : headerColor}; color:${sGrp == '1' ? '#333333' : 'white'}; padding:10px; display:flex; justify-content:space-between; align-items:center; height: 70px; border-top-left-radius:${sGrp == '1' ? '11px' : '16px'}; border-top-right-radius:${sGrp == '1' ? '11px' : '16px'}; ${sGrp == '1' ? 'border-bottom:1px solid #eeeeee;' : ''}">
+
+        <!-- LEFT -->
+        <div style="display:flex; align-items:center; gap:8px;">
+            <i class="material-icons clsChatMenuDots"
+               style="cursor:pointer; font-size:18px; color:${sGrp == '1' ? '#555555' : 'white'};"
+               onclick="openChatMenu(event, '${sUID}')">more_vert</i>
+            <div style="display:flex; align-items:center; gap:10px;">
+                ${sHead}
+            </div>
+            <!-- Typing text-->
+            <div style="font-size:11px; color:${sGrp == '1' ? '#888888' : '#cce88a'}; margin-top:2px; padding-left:2px;">
+                <span class="clsChatTyping"></span>
+                <span class="clsActiveNow">Now in chat</span>
+                <span class="clsGroupMemberCount" style="display:none;"></span>
+            </div>
+        </div>
+
+        <!-- RIGHT -->
+        <div style='display:flex; align-items:center; gap:8px; margin-top:-20px; margin-right:2px;'>
+            <i class="material-icons" style="cursor:pointer; color:${sGrp == '1' ? '#555555' : 'white'};">bolt</i>
+            <i class="material-icons" style="cursor:pointer; color:${sGrp == '1' ? '#555555' : 'white'};" onclick="closeChatSmallPop(this)">close</i>
+        </div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class='clsChatPopContents' style="background:#ffffff; border-bottom-left-radius:16px; border-bottom-right-radius:16px;">
+
+        <!-- MESSAGES -->
+        <div class='clsViewArea'
+             style="padding:15px; height:250px; overflow-y:auto;">
+        </div>
+
+        <!-- INPUT BOX -->
+        <div style="padding:0 15px; background:#ffffff; position:relative; border-bottom-left-radius:16px; border-bottom-right-radius:16px;">
+            <div contenteditable="true"
+                 class='clsvInputArea'
+                 style="background:white; border-radius:5px; min-height:60px; padding:10px; border:1px solid #ccc;"
+                 onkeypress="partnerIsTypingChatN(this); if(event.key === 'Enter'){ event.preventDefault(); sendChatMessage('${iID}'); return false; }">
+            </div>
+
+            <!-- BOTTOM ACTION BAR -->
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                <!-- LEFT ICON -->
+                <span class="material-icons-outlined"
+                      onclick="sendAttachmentsToChat('${iID}')"
+                      style="cursor:pointer; font-size:20px; opacity:0.6; margin-bottom:20px; margin-left:-5px;">
+                      attach_file
+                </span>
+                <!-- SEND BUTTON -->
+                <div onclick="sendChatMessage('${iID}')" style="position:absolute; box-shadow:0 0 0 2px #ffffff; top:80px; right:8px; scale:1.3; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                    <img src="images/icon_sendN.png" style="width:15px; height:15px;" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+`;
+
+
+
+
+    if (sGrp == '1') {
+        $(`#dChatMainChBxs .clsChatPop[data-uid='${sUID}'] .clsGrpAvtar`)
+            .css({
+                "background-color": headerColor,
+                "border": `2px solid ${headerColor}`,
+                "padding": "3px"
+            });
+    }
+
+    /*popup structure changed by chathuka ends 2026/04/17*/
+
+
+    $dChatMainChBxs.prepend(sPop);
+
+    const $Pop = $(`#dChatMainChBxs .clsChatPop[data-uid='${sUID}']`);
+
+    //$Pop.draggable({
+    //    containment: '#dChatMainChBxs',
+    //    handle: ".titleBar",
+    //    drag: function (event, ui) {
+    //        $dChatMainChBxs.css("overflow", "hidden")
+    //    },
+    //    stop: function (event, ui) {
+    //        $dChatMainChBxs.css("overflow-y", "auto");
+    //    }
+    //}).resizable({
+    //    handles: 'e, s, se',
+    //    minHeight: 340,
+    //    minWidth: 290,
+    //    /*  containment: '#dChatMainChBxs',*/
+    //    resize: function (event, ui) {
+    //        // Optional: Additional resize logic
+    //    }
+    //});
+
+
+
+
+    // Chathuka added this below code
+
+    $Pop.draggable({
+        handle: ".titleBar",
+        drag: function (event, ui) {
+            const container = $dChatMainChBxs;
+
+            const cWidth = container.width();
+            const cHeight = container.height();
+            const scrollTop = container.scrollTop();
+
+            const pWidth = $Pop.outerWidth();
+            const pHeight = $Pop.outerHeight();
+
+            // Visual position (what user actually sees)
+            const visualTop = ui.position.top - scrollTop;
+
+            // Limit top and bottom correctly WITH scroll
+            if (visualTop < -pHeight + 50)
+                ui.position.top = scrollTop - pHeight + 50;
+
+            if (visualTop > cHeight - 50)
+                ui.position.top = scrollTop + cHeight - 50;
+
+            // Horizontal limits remain same
+            if (ui.position.left < -pWidth + 50)
+                ui.position.left = -pWidth + 50;
+
+            if (ui.position.left > cWidth - 50)
+                ui.position.left = cWidth - 50;
+        },
+
+        stop: function (event, ui) {
+            $dChatMainChBxs.css({
+                "overflow-y": "auto",
+                "overflow-x": "hidden"
+            });
+        }
+
+
+    }).resizable({
+        handles: 'e, s, se',
+        minHeight: 340,
+        minWidth: 290,
+        /*  containment: '#dChatMainChBxs',*/
+        resize: function (event, ui) {
+            // Optional: Additional resize logic
+        }
+    });
+
+
+
+    ////////////////////////
+
+
+
+
+    const containerWidth = $dChatMainChBxs.width();
+    const popupWidth = $Pop.outerWidth(true);
+
+    if ($("#dChatMainChBxs .clsChatPop").length == 1) {
+        currentX = 25;
+        currentY = 25;
+    }
+
+
+    if (currentX + popupWidth > containerWidth) {
+        currentX = 0;
+        currentY += $Pop.outerHeight(true) + gap;
+    }
+
+    // Position the popup
+    $Pop.css({
+        left: currentX + 'px',
+        top: currentY + 'px'
+    });
+
+    // Update the currentX position for the next popup
+    currentX += popupWidth + 10;
+
+
+    addRemoveCharPopOpened();
+
+
+    makeChatPopTopMostWhenClick()
+
+    $Pop.find(".clsvInputArea").focus();
+
+    updateOnlineBlobs();
+    updateActiveNowLabel();
+}
+
+
+
+
+
+//added by chathuka 2026/04/17
+function openChatMenu(event, userId) {
+    event.stopPropagation();
+    $(".chat-popup-menu").remove();
+
+    const saved = chatLangSettings[userId] || { receive: "en", deliver: "en" };
+
+    const x = event.pageX;
+    const y = event.pageY;
+
+    const menu = `
+  <div class="chat-popup-menu" data-uid="${userId}" style="position:absolute;top:${y}px;left:${x}px;z-index:9999;">
+    <style>
+      .chat-popup-menu{background:#fff;border:.5px solid #e2e8f0;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.12);width:320px;padding:24px 24px 18px;font-family:system-ui,sans-serif}
+      .cpm-header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+      .cpm-icon{width:40px;height:40px;background:#0f172a;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+      .cpm-title{font-size:17px;font-weight:600;color:#0f172a;margin:0}
+      .cpm-sub{font-size:13px;color:#64748b;margin:2px 0 0}
+      .cpm-close{position:absolute;top:14px;right:14px;background:none;border:none;cursor:pointer;color:#94a3b8;font-size:16px;line-height:1;padding:4px 6px;border-radius:6px}
+      .cpm-close:hover{background:#f1f5f9}
+      .cpm-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#0d9488;margin:15px 0 7px}
+      .cpm-select{width:100%;padding:9px 12px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:14px;color:#0f172a;background:#fff;margin-bottom:18px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;cursor:pointer}
+      .cpm-select:focus{outline:none;border-color:#0d9488;box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+      .cpm-divider{border:none;border-top:.5px solid #e2e8f0;margin:0 0 14px}
+      .cpm-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .cpm-note{font-size:12px;color:#94a3b8;margin:0;flex:1}
+      .cpm-btn-close{background:none;border:1px solid #e2e8f0;border-radius:8px;padding:8px 18px;font-size:12px;color:#64748b;cursor:pointer}
+      .cpm-btn-update{background:#0f172a;border:none;border-radius:8px;padding:8px 22px;font-size:12px;font-weight:500;color:#fff;cursor:pointer}
+      .cpm-btn-close:hover{background:#f8fafc}
+      .cpm-btn-update:hover{background:#1e293b}
+    </style>
+
+    <div id="chatmenu-draghandle" style="position:absolute;top:0;left:0;width:85%;height:36px;cursor:move;z-index:10;"></div>
+
+    <div class="cpm-header">
+      <div class="cpm-icon"></div>
+      <div>
+        <p class="cpm-title">Select Language</p>
+        <p class="cpm-sub">Choose your preferences</p>
+      </div>
+    </div>
+
+    <button class="cpm-close" onclick="closeMenu()">✕</button>
+
+    <p class="cpm-label">Receive in</p>
+    <select class="cpm-select chat-select2" id="cpm-receive-${userId}">
+      <option value="en"  ${saved.receive === "en" ? "selected" : ""}>U.S. English</option>
+      <option value="si"  ${saved.receive === "si" ? "selected" : ""}>Sinhala</option>
+      <option value="ta"  ${saved.receive === "ta" ? "selected" : ""}>Tamil</option>
+    </select>
+
+    <p class="cpm-label" style="color:blue;">Deliver in</p>
+    <select class="cpm-select chat-select2" id="cpm-deliver-${userId}">
+      <option value="en"  ${saved.deliver === "en" ? "selected" : ""}>U.S. English</option>
+      <option value="si"  ${saved.deliver === "si" ? "selected" : ""}>Sinhala</option>
+      <option value="ta"  ${saved.deliver === "ta" ? "selected" : ""}>Tamil</option>
+    </select>
+
+    <hr class="cpm-divider">
+    <div class="cpm-actions">
+      <span class="cpm-note">Changes apply instantly</span>
+      <div style="display:flex;gap:8px;">
+        <button class="cpm-btn-close" onclick="closeMenu()">Close</button>
+        <button class="cpm-btn-update" onclick="updateLang('${userId}')">Update</button>
+      </div>
+    </div>
+  </div>`;
+
+    $("body").append(menu);
+
+    $(".chat-popup-menu").draggable({ handle: "#chatmenu-draghandle" });
+
+    $(".chat-select2").select2({
+        dropdownParent: $(".chat-popup-menu"),
+        width: "100%"
+    });
+}
+
+function closeMenu() {
+    $(".chat-popup-menu").remove();
+}
+
+function updateLang(userId) {
+    console.log("Update clicked for:", userId);
+    closeMenu();
+}
+
+/*Added by chathuka 2026/04/20 starts*/
+function updateActiveNowLabel() {
+    $("#dChatMainChBxs .clsChatPop").each(function () {
+        const $pop = $(this);
+        const uid = $pop.attr("data-uid");
+        const isGroup = $pop.attr("data-grp") === "1";
+
+        if (isGroup) {
+            // --- Group popup: show "X of Y members online" ---
+            $pop.find(".clsActiveNow").remove();
+            $pop.find(".clsChatTyping").remove();   // no typing indicator for groups
+
+            const $counter = $pop.find(".clsGroupMemberCount");
+
+            // Collect member IDs for this group
+            const iGrpId = parseInt(uid);
+            let total = 0;
+            let online = 0;
+
+            for (let i = 0; i < groups.users.grId.length; i++) {
+                if (groups.users.grId[i] === iGrpId) {
+                    total++;
+                    const memberId = groups.users.uId[i].toString();
+                    // Check the online blob that exists anywhere in the DOM
+                    const $blob = $(`.onlineBottomGreenBlobN[data-userid='${memberId}']`).first();
+                    if ($blob.hasClass("onlineBottomGreenBlob")) online++;
+                }
+            }
+
+            $counter
+                .text(`${online} Out of ${total} Group members in chat`)
+                .show();
+
+        } else {
+            // --- Personal popup: original "Active now" logic ---
+            $pop.find(".clsGroupMemberCount").hide();
+            const $blob = $pop.find(`.onlineBottomGreenBlobN[data-userid='${uid}']`);
+            const isOnline = $blob.hasClass("onlineBottomGreenBlob");
+            $pop.find(".clsActiveNow").toggle(isOnline);
+        }
+    });
+}
+
+/*Added by chathuka 2026/04/20 ends*/
+
+
+
+
+
+
+function toggleChatShowDateTime(To) {
+    const $Obj = $(`#dChatMainChBxs .clsChatPop[data-uid='${To}']`).find('.clsChatDateTime')
+    const $ObjIcon = $(`#dChatMainChBxs .clsChatPop[data-uid='${To}']`).find('.clsShowHideDTStmpIcn')
+
+
+
+    if ($Obj.hasClass("hide")) {
+        $Obj.removeClass("hide")
+        $ObjIcon.text('visibility')
+    }
+    else {
+        $Obj.addClass("hide")
+        $ObjIcon.text('visibility_off')
+    }
+
+}
+
+
+function sendAttachmentsToChat(To) {
+
+
+
+    initUploadiFiveChat()
+
+
+    $("#FileUpload_Chat").attr("data-to", To);
+    $("#FileUpload_Chat").next().trigger("click");
+}
+
+
+//function sendAttachmentsToChat(To) {
+
+//    $("#FileUpload_Chat").attr("data-to", To);
+//    $("#FileUpload_Chat").next().trigger("click")      
+
+//}
+
+
+function sendChatMessage(To) {
+
+
+
+    const $Obj = $(`#dChatMainChBxs .clsChatPop[data-uid='${To}']`)
+    const sMes = $Obj.find('.clsvInputArea').html().toString().trim();
+
+    if (sMes == "")
+        return;
+
+
+    my.iOKtoSave_ImageCnt = 0;
+
+
+    var content = sMes;
+    var imagesAll = content.match(/<img[^>]+>/g);
+
+    var images = [];
+
+    if (imagesAll) {
+        images = imagesAll.filter(function (img) {
+            return /src\s*=\s*["']data:image\/[^"']+["']/i.test(img);
+        });
+    }
+
+    var x = 0;
+
+    if (images && images.length > 0) {
+
+        my.iOKtoSave_ImageCnt = images.length;
+        images.forEach(function (imageTag) {
+            x++;
+            var srcMatches = imageTag.match(/src=["']([^"']+)["']/);
+
+            if (srcMatches) {
+                var srcData = srcMatches[1];
+                var base64Parts = srcData.split(",");
+
+                if (base64Parts.length > 1) {
+                    var mimeMatch = base64Parts[0].match(/data:image\/([^;]+)/);
+                    var base64Data = base64Parts[1];
+
+                    if (mimeMatch) {
+                        var extension = mimeMatch[1]; // Extract file extension
+                        var fileName = `im${my.id}${Date.now()}${x}.jpg`; // Use extracted extension
+
+                        let image = new Image();
+                        image.onload = function () {
+                            let canvas = document.createElement('canvas');
+                            canvas.width = image.width;
+                            canvas.height = image.height;
+                            let ctx = canvas.getContext('2d');
+                            ctx.drawImage(image, 0, 0);
+
+                            // JPEG base64
+                            let jpegBase64 = canvas.toDataURL('image/jpeg', 0.9).split(",")[1];
+
+
+
+                            saveEditorImage(jpegBase64, fileName, imageTag, $Obj.find('.clsvInputArea'), "CH", To, $Obj.attr("data-grp"));
+
+                            if (my.iOKtoSave_ImageCnt >= 1) {
+                                var binaryData = atob(base64Data);
+                                var imageSizeInBytes = binaryData.length;
+                                var imageSizeInKB = imageSizeInBytes / 1024;
+                                wait(parseInt(imageSizeInKB) * 2);
+                            }
+                        }
+
+                        image.src = "data:image/png;base64," + base64Data;
+
+
+                    } else {
+                        my.iOKtoSave_ImageCnt--;
+                        if (my.iOKtoSave_ImageCnt == 0)
+                            insertChatLineN(To, $Obj.attr("data-grp"), sMes, new Date());
+                    }
+                }
+            }
+        });
+    } else {
+
+        insertChatLineN(To, $Obj.attr("data-grp"), sMes, new Date());
+    }
+
+
+
+
+
+}
+
+
+
+
+function receiveChatMessage(sMes, From, DateTime, Grp, aNull, GrpID) {
+
+
+
+    appendToChatPop('Left', sMes, From, DateTime, Grp, GrpID, 'L')
+}
+//janada1023 start///////////////////////
+async function appendToChatPop(leftOrRight, sMes, ToFrom, dDate, Grp, GrpID, LiveOrFromDB) {
+
+    // ---- resolve the popup and counters (unchanged from original) ----
+    let $Obj = $(`#dChatMainChBxs .clsChatPop[data-uid='${ToFrom}'][data-grp='0']`);
+    let sBlobMain = $(`#dChatMainChBxs .clsChatPop [data-uid='${ToFrom}']`).find('[data-grp="0"]');
+    let sBlobCnt = $(`#dChatUsersList .clsChatUsersList[data-id='${ToFrom}'][data-grp="0"]`).find(".clsChatCnt");
+    let sFromAvatar = "";
+
+    if (Grp == 1) {
+        $Obj = $(`#dChatMainChBxs .clsChatPop[data-uid='${GrpID}'][data-grp='1']`);
+        sBlobMain = $(`#dChatMainChBxs .clsChatPop [data-uid='${GrpID}']`).find('[data-grp="1"]');
+        sBlobCnt = $(`#dChatUsersList .clsChatUsersList[data-id='${GrpID}'][data-grp="1"]`).find(".clsChatCnt");
+        sFromAvatar = (leftOrRight === "Right") ? getAvatarByID(my.id) : getAvatarByID(ToFrom);
+    }
+
+    // ---- unread-count / notification logic (unchanged from original) ----
+    if (leftOrRight === "Left" && LiveOrFromDB === "L") {
+        if (LiveOrFromDB === "L") $Obj.addClass("clsNewMesReceived");
+
+        if ($Obj.length === 0) {
+            if ($("#dChatMain").css("display") === "none") {
+                let x = 0;
+                const $sChatCntMain = $("#sChatCntMain");
+                let iCnt = 0;
+
+                if (Grp == "0") {
+                    iCnt = parseInt($sChatCntMain.attr("data-cnt")) + 1;
+                    $sChatCntMain.attr("data-cnt", iCnt);
+                    x = parseInt($sChatCntMain.attr(`data-cnt_${ToFrom}`));
+                    if (isNaN(x)) x = 0;
+                    x++;
+                    $sChatCntMain.attr(`data-cnt_${ToFrom}`, x);
+                    $sChatCntMain.attr("data-datatime", dateFormat(new Date()));
+                } else {
+                    iCnt = parseInt($sChatCntMain.attr("data-grp")) + 1;
+                    if (isNaN(iCnt)) iCnt = 0;
+                    $sChatCntMain.attr("data-grp", iCnt);
+                    x = parseInt($sChatCntMain.attr(`data-grp_${GrpID}`));
+                    if (isNaN(x)) x = 0;
+                    x++;
+                    $sChatCntMain.attr(`data-grp_${GrpID}`, Grp);
+                    $sChatCntMain.attr("data-datatime", dateFormat(new Date()));
+                }
+
+                let sTitle = "";
+                $("#sChatCntMain[data-cnt]").each(function () {
+                    $.each(this.attributes, function () {
+                        if (this.name.startsWith("data-cnt_")) {
+                            const sUserID = this.name;
+                            const iCntU = $(this.ownerElement).attr(sUserID);
+                            const iUID = sUserID.replace("data-cnt_", "");
+                            if (iCntU > 0) {
+                                const sPlr = iCntU > 1 ? "s" : "";
+                                sTitle += `${iCntU} message${sPlr} from ${getFullNameByID(iUID)}\n`;
+                            }
+                        }
+                    });
+                });
+
+                $("#imgChat").attr("title", sTitle);
+                $sChatCntMain.css("visibility", "visible");
+                $sChatCntMain.text(iCnt >= 100 ? "9+" : iCnt);
+
+            } else {
+                if (sBlobMain.length === 0) {
+                    let iCnt = parseInt(sBlobCnt.attr("data-cnt")) + 1;
+                    sBlobCnt
+                        .attr("data-cnt", iCnt)
+                        .attr("title", iCnt + " messages")
+                        .attr("data-datatime", dateFormat(new Date()))
+                        .text(iCnt >= 100 ? "99+" : iCnt)
+                        .css("visibility", "visible");
+                }
+            }
+        }
+    }
+
+    sortTheListBasedOnLastReceivedMessage();
+    if ($Obj.length === 0) return;
+
+    // ---- TRANSLATION for incoming (Left) messages ----
+    let displayMes = sMes;
+
+    if (leftOrRight === "Left") {
+        const popUid = Grp == 1 ? GrpID : ToFrom;
+        const receiveLang = chatLangSettings[popUid]?.receive || "en";
+
+        if (receiveLang !== "en") {
+            displayMes = await translateText(sMes, receiveLang);
+        }
+    }
+
+    // ---- render the bubble (unchanged structure from original) ----
+    function hexToRgba(hex, alpha) {
+        const r = parseInt(hex.substring(1, 3), 16);
+        const g = parseInt(hex.substring(3, 5), 16);
+        const b = parseInt(hex.substring(5, 7), 16);
+        return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    const bgColor = $Obj.attr("data-color") || "#0085ea";
+    const bgColorRGBA = hexToRgba(bgColor, 0.2);
+
+    const langLabel = leftOrRight === "Left"
+        ? `Received in ${getLangLabel(chatLangSettings[Grp == 1 ? GrpID : ToFrom]?.receive)}`
+        : `Sent in ${getLangLabel(chatLangSettings[Grp == 1 ? GrpID : ToFrom]?.deliver)}`;
+
+    $Obj.find(".clsViewArea")
+        .append(`
+          <div class='clsChatLine${leftOrRight}Wrapper'>
+            <div class='clsChatLine${leftOrRight}'
+                 style="${leftOrRight === "Right"
+                ? `background:${bgColorRGBA}; border:1.5px solid ${bgColor}`
+                : ""}">
+              ${sFromAvatar}
+              <span class='clsChatMessageText'
+                    style="color:#000000;"
+                    data-original='${escapeHtml(sMes)}'>${displayMes}</span>
+              <div class='clsChatDateTime' style="color:#000000;">
+                ${dateFormat(dDate, "yyyy-mmm-dd")} | ${dateFormat(dDate, "ddd h:MM: TT")}
+                <b>${langLabel}</b>
+              </div>
+            </div>
+          </div>`)
+        .scrollTop($Obj.find(".clsViewArea")[0].scrollHeight);
+
+    const $view = $Obj.find(".clsViewArea");
+    $view.scrollTop($view[0].scrollHeight);
+
+    if (leftOrRight === "Right") $Obj.find(".clsvInputArea").empty().focus();
+}
+
+let translationCancelled = false;
+
+// Translation toggle function with Google Translate API and cancellation support
+async function toggleTranslation(button) {
+    console.log("Starting toggleTranslation with Google Translate");
+    const $button = $(button);
+    const $chatPop = $button.closest('.clsChatPop');
+    const currentLang = $chatPop.attr('data-translate-lang') || 'en';
+    const $viewArea = $chatPop.find('.clsViewArea');
+    const $messages = $viewArea.find('.clsChatMessageText');
+    const $select = $chatPop.find('.clsTranslateLangSelect');
+
+    console.log("Select element found:", $select.length);
+    console.log("Current language:", currentLang);
+
+    // Check if translation is in progress
+    const isTranslating = $button.attr('data-translating') === 'true';
+
+    if (isTranslating) {
+        // Cancel the ongoing translation but keep already translated messages
+        translationCancelled = true;
+        $button.text('Stopping...').prop('disabled', true);
+        console.log("Translation cancelled by user - keeping translated messages");
+        return;
+    }
+
+    if ($messages.length === 0) {
+        alert('No messages to translate');
+        return;
+    }
+
+    // If currently in English, translate to selected language
+    if (currentLang === 'en') {
+        // Reset cancellation flag
+        translationCancelled = false;
+
+        // Mark translation as in progress
+        $button.attr('data-translating', 'true');
+        $button.prop('disabled', false).text('Translating... (Click to stop)');
+        $select.prop('disabled', true);
+
+        try {
+            const targetLang = $select.val();
+            const total = $messages.length;
+            let completed = 0;
+
+            for (let i = $messages.length - 1; i >= 0; i--) {
+                // Check if translation was cancelled
+                if (translationCancelled) {
+                    console.log("Translation process interrupted - keeping partial translations");
+                    $button.text('Translation stopped');
+                    await sleep(1000);
+                    break;
+                }
+
+                const $msg = $($messages[i]);
+                const originalText = $msg.attr('data-original');
+
+                try {
+                    const translatedText = await translateTextGoogle(originalText, 'en', targetLang);
+
+                    // Check again after async operation
+                    if (translationCancelled) {
+                        console.log("Translation cancelled during async operation");
+                        break;
+                    }
+
+                    $msg.text(translatedText);
+                    // Store the translated text so it persists
+                    $msg.attr('data-translated', translatedText);
+                    completed = total - i;
+                    $button.text(`Translating...- Click to stop`);
+                } catch (err) {
+                    console.error('Translation failed for message:', err);
+                    $msg.text(originalText); // Fallback to original on error
+                }
+
+                if (i > 0 && !translationCancelled) {
+                    await sleep(300); // Delay between translations
+                }
+            }
+
+            // Mark as translated (even if cancelled early)
+            $chatPop.attr('data-translate-lang', targetLang);
+            $button.text('Translate to English');
+
+        } catch (err) {
+            console.error('Translation error:', err);
+            alert('Translation failed. Please try again.');
+
+            // On critical error, revert to original
+            $messages.each(function () {
+                const $msg = $(this);
+                const originalText = $msg.attr('data-original');
+                $msg.text(originalText);
+            });
+        } finally {
+            // Reset translation state
+            $button.attr('data-translating', 'false');
+            $button.prop('disabled', false);
+            $select.prop('disabled', false);
+            translationCancelled = false;
+
+            console.log("Translation process ended");
+        }
+    } else {
+        // Currently showing translated text, revert to English
+        console.log("Reverting to English");
+
+        $messages.each(function () {
+            const $msg = $(this);
+            const originalText = $msg.attr('data-original');
+            $msg.text(originalText);
+        });
+
+        $chatPop.attr('data-translate-lang', 'en');
+        $button.text('Translate');
+    }
+}
+
+// Helper function to translate text using Google Translate API
+async function translateTextGoogle(text, sourceLang, targetLang) {
+    if (!text || text.trim() === '') {
+        return text;
+    }
+
+    // Remove HTML tags and get clean text
+    const cleanText = text.trim().replace(/<[^>]*>/g, '');
+    if (cleanText.length === 0) {
+        return text;
+    }
+
+    // Check if translation was cancelled before making API call
+    if (translationCancelled) {
+        return text;
+    }
+
+    // Google Translate API endpoint
+    const apiKey = 'YOUR_GOOGLE_TRANSLATE_API_KEY'; // Replace with your actual API key
+    const url = `https://translation.googleapis.com/language/translate/v2?key=${apiKey}`;
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                q: cleanText,
+                source: sourceLang,
+                target: targetLang,
+                format: 'text'
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data && data.data && data.data.translations && data.data.translations[0]) {
+            return data.data.translations[0].translatedText;
+        } else {
+            console.error('Invalid translation response:', data);
+            return text;
+        }
+    } catch (err) {
+        console.error('Google Translation API error:', err);
+
+        // Fallback to alternative method if API key not available
+        return await translateTextGoogleFree(cleanText, sourceLang, targetLang);
+    }
+}
+
+// Alternative free Google Translate method (no API key required, but less reliable)
+async function translateTextGoogleFree(text, sourceLang, targetLang) {
+    // Check if translation was cancelled
+    if (translationCancelled) {
+        return text;
+    }
+
+    try {
+        // Using Google Translate's unofficial API endpoint
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sourceLang}&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data && data[0] && data[0][0] && data[0][0][0]) {
+            return data[0][0][0];
+        } else {
+            console.error('Invalid free translation response:', data);
+            return text;
+        }
+    } catch (err) {
+        console.error('Free Google Translation error:', err);
+        return text;
+    }
+}
+
+// Helper function for delay
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Helper function to escape HTML
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+//janada1023 end////////////////////////////////
+
+//function sortTheListBasedOnLastReceivedMessage() {
+
+//    var $container = $('#dChatUsersListUsers');
+
+//    var usersWithMessages = [];
+//    var usersWithoutMessages = [];
+
+//    $container.children('.clsChatUsersList').each(function () {
+//        var $cntSpan = $(this).find('.clsChatCnt');
+//        var cnt = parseInt($cntSpan.attr('data-cnt'), 10);
+//        var datetimeAttr = $cntSpan.attr('data-datatime') || '';
+
+//        if (cnt > 0) {
+//            usersWithMessages.push({
+//                elem: this,
+//                datetime: datetimeAttr ? new Date(datetimeAttr) : new Date(0) // fallback to old date if empty
+//            });
+//        } else {
+//            usersWithoutMessages.push(this);
+//        }
+//    });
+
+//    // Sort messages by datetime descending
+//    usersWithMessages.sort(function (a, b) {
+//        return b.datetime - a.datetime;
+//    });
+
+//    // Extract DOM elements after sort
+//    var sortedMessageElems = usersWithMessages.map(function (item) {
+//        return item.elem;
+//    });
+
+//    // Reorder the container
+//    $container.empty().append(sortedMessageElems).append(usersWithoutMessages);
+
+
+//    //var $container = $('#dChatUsersListUsers');
+
+//    //var $usersWithMessages = [];
+//    //var $usersWithoutMessages = [];
+
+//    //$container.children('.clsChatUsersList').each(function () {
+//    //    var $cntSpan = $(this).find('.clsChatCnt');
+//    //    var cnt = parseInt($cntSpan.attr('data-cnt'), 10);
+
+//    //    if (cnt > 0) {
+//    //        $usersWithMessages.push(this);
+//    //    } else {
+//    //        $usersWithoutMessages.push(this);
+//    //    }
+//    //});
+
+
+//    //$container.empty().append($usersWithMessages).append($usersWithoutMessages);
+//}
+
+
+function sortTheListBasedOnLastReceivedMessage() {
+
+    ["#dChatUsersSection", "#dChatGroupsSection"].forEach(function (selector) {
+        var $container = $(selector);
+
+        if ($container.length == 0) return;
+
+        var withMessages = [];
+        var withoutMessages = [];
+
+        $container.children('.clsChatUsersList').each(function () {
+            var $cntSpan = $(this).find('.clsChatCnt');
+            var cnt = parseInt($cntSpan.attr('data-cnt'), 10);
+            var datetimeAttr = $cntSpan.attr('data-datatime') || '';
+
+            if (cnt > 0) {
+                withMessages.push({
+                    elem: this,
+                    datetime: datetimeAttr ? new Date(datetimeAttr) : new Date(0)
+                });
+            } else {
+                withoutMessages.push(this);
+            }
+        });
+
+        withMessages.sort(function (a, b) {
+            return b.datetime - a.datetime;
+        });
+
+        $container.empty()
+            .append(withMessages.map(function (i) { return i.elem; }))
+            .append(withoutMessages);
+    });
+}
+
+function saveEditorImage_Chat(base64Data, fileName, imageTag, editor, To, Grp, sMes, sDate) {
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "main.aspx/SaveEditorImage",
+        data: "{'base64Data':'" + base64Data + "','fileName':'" + fileName + "'}",
+        dataType: "json",
+        success: function (msg) {
+
+        },
+        error: function (request, status, error) {
+
+
+
+            return false;
+        },
+        complete: function () {
+
+            replaceBase64WithFileName(imageTag, fileName, editor);
+            my.iOKtoSave_ImageCnt--;
+
+            if (my.iOKtoSave_ImageCnt == 0)
+                insertChatLineN(To, Grp, sMes, sDate);
+
+
+
+        }
+    });
+
+}
+
+
+
+async function insertChatLineN(To, Grp, sMes, sDate) {
+
+    const deliverLang = chatLangSettings[To]?.deliver || "en";
+
+    // Translate before sending if needed
+    const sToSend = (deliverLang !== "en")
+        ? await translateText(sMes, deliverLang)
+        : sMes;
+
+    // Show in the popup (right bubble) — always show original to sender
+    appendToChatPop("Right", sMes, To, new Date(), Grp, To, "L");
+
+    const sData = JSON.stringify({
+        sTo: parseInt(To),
+        sMes: sToSend,          // translated text goes to the server / recipient
+        Grp: parseInt(Grp),
+        sDate: sDate,
+        WD: parseInt(my.selectedWorkSpace)
+    });
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/InsertChatLineN",
+        data: sData,
+        dataType: "json",
+        error: function () { loaderShowHide("F"); }
+    });
+}
+
+
+//function createInitialsAvatarAndUserIDsWithCount(avatarImage, sName, ID, IDs, Group) {
+
+//    let sAvatar = "";
+
+//    if (Group == 0) {
+
+//        sAvatar = getAvatarByID(ID)
+
+//        //if (avatarImage == "")
+//        //    sAvatar = "<span style='background-color:" + getRandomBackgroundColor(sName.split(" ").map((n) => n[0]).join("").substring(0, 2)) + "' class='clsNoImgAvatar'>" + sName.split(" ").map((n) => n[0]).join("").substring(0, 2) + "</span>";
+//        //else
+//        //    sAvatar = "<img class='clsAssoAvtr' src='" + "profileImages/" + ID + "/" + avatarImage + "'/>";
+
+
+//        return `<span class='clsAssoAvtrSpn'>${sAvatar}
+//                    <span data-cnt=0 data-grp=0 class="clsChatCnt">0</span>
+//                <span class="onlineBottomGreenBlobN " data-userid="${ID}"></span>
+//            </span>
+//            <span  class='clsChatUsersId truncate'>${IDs}</span>
+//            `;
+//    }
+//    else {
+
+//        return `<span class='clsAssoAvtrSpn'>
+//                    <img class="clsAssoAvtr clsNoDarkTheme clsAvtrImg  clsGrpAvtar" data-grid = '${ID}'  src="profileImages/group.png" >
+//                     <span data-cnt=0 data-grp=1  class="clsChatCnt">0</span>
+//                    <span class="onlineBottomGreenBlobN " data-userid="${ID}"></span>
+//                </span>
+//                <span class='clsChatUsersId truncate'>${IDs}</span>
+//            `;
+//    }
+//}
+
+
+function createInitialsAvatarAndUserIDsWithCount(avatarImage, sName, ID, IDs, Group, showInfo) {
+
+    let sAvatar = "";
+
+    if (Group == 0) {
+
+        sAvatar = getAvatarByID(ID)
+
+        return `<span class='clsAssoAvtrSpn'>${sAvatar} 
+                    <span data-cnt=0 data-grp=0 class="clsChatCnt">0</span>
+                <span class="onlineBottomGreenBlobN " data-userid="${ID}"></span>
+            </span>
+            <span class='clsChatUsersId truncate' style=" font-size: 14px;">${IDs}</span>
+            ${showInfo ? `<i class="material-icons clsChatInfoIcon" 
+               onclick="event.stopPropagation(); openUserInfo('${ID}')" 
+               style="margin-left:auto; font-size:16px; opacity:1; cursor:pointer; flex-shrink:0;color:#2196f3;">
+               info
+            </i>` : ''}
+            `;
+    }
+    else {
+
+        return `<span class='clsAssoAvtrSpn'>
+                    <img class="clsAssoAvtr clsNoDarkTheme clsAvtrImg clsGrpAvtar" data-grid='${ID}' src="profileImages/group.png">
+                    <span data-cnt=0 data-grp=1 class="clsChatCnt">0</span>
+                    <span class="onlineBottomGreenBlobN " data-userid="${ID}"></span>
+                </span>
+                <span class='clsChatUsersId truncate' style=" font-size: 14px;">${IDs}</span>
+                ${showInfo ? `<i class="material-icons clsChatInfoIcon" 
+                   onclick="event.stopPropagation(); openGroupInfo('${ID}')" 
+                   style="margin-left:auto; font-size:16px; opacity:1; cursor:pointer; flex-shrink:0;color:#2196f3;">
+                   info
+                </i>` : ''}
+            `;
+    }
+}
+
+
+
+function closeChatSmallPop(item) {
+
+
+
+
+    const oObj = $(item).closest('.clsChatPop');
+
+
+
+    let UI = oObj.attr("data-uid");
+
+
+
+    let Grp = oObj.attr("data-grp");
+
+
+
+
+
+    oObj.fadeOut('fast', function () {
+        $(`#dChatUsersList`).find(`[data-id='${oObj.attr("data-uid")}']`).css("opacity", "1");
+        oObj.remove();
+
+        addRemoveCharPopOpened()
+
+    })
+}
+
+
+
+
+function partnerIsTypingChatN(item) {
+    $.connection.hub.start().done(function () {
+        anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'PartnerIsTypingN', '', '', '', $(item).closest(".clsChatPop").attr("data-uid"), my.sessionID);
+    });
+
+    $(item).closest(".clsChatPop").removeClass("clsNewMesReceived");
+
+}
+
+
+function closeChatPanelA(sID) {
+
+    informOthersThatIamOfflineA(sID);
+
+    $("#" + sID).hide(100).remove();
+
+    if ($("#dChatMain .clsChatWindows").length == 0)
+        $("#dChatMain").hide().modal('close');
+
+    my.chatPops = my.chatPops - 1;
+
+    if (my.chatPops == 0) {
+        my.chatPopsNotDecr = 0;
+        my.chatPanels = [];
+        my.chatIds = [];
+
+        $.ajax({
+            type: "POST",
+            contentType: "application/json; charset=utf-8",
+            url: "Main.aspx/UpdateNotChatting",
+            data: "{'WS':" + parseInt(my.selectedWorkSpace) + " }",
+            dataType: "json",
+            success: function (msg) {
+
+
+
+                $.connection.hub.start().done(function () {
+
+                    anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'ClosedAllChatPanels', '', '', '', '', my.sessionID);
+                });
+
+
+            },
+            error: function (request, status, error) {
+                loaderShowHide("F");
+                return false;
+            }
+        });
+    }
+}
+
+
+function acknowladgeChatLine() {
+
+}
+
+function informOthersThatIamOfflineA(chatID) {
+    $.connection.hub.start().done(function () {
+
+        anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'ChatDisconnected', '', '', chatID, $("#" + chatID).attr("data-id"), my.sessionID);
+    });
+}
+
+function getPendingChatsNos() {
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetPendingChat",
+        dataType: "json",
+        success: function (msg) {
+
+
+            var xmlDoc = $.parseXML(msg.d);
+            //var X = 0;
+            $(xmlDoc).find('Table1').each(function () {
+                //X++;
+
+                let x = 0
+
+                let iGrp = $(this).find('A1').text().trim()
+                let sId = $(this).find('A0').text().trim()
+
+
+                let $sChatCntMain = $("#sChatCntMain");
+                let iCnt = 0
+
+                if (iGrp == "0") {
+                    iCnt = parseInt($sChatCntMain.attr('data-cnt')) + 1;
+                    $sChatCntMain.attr('data-cnt', iCnt);
+
+                    $sChatCntMain.attr('data-datatime', dateFormat(new Date()));
+
+                    x = parseInt($sChatCntMain.attr(`data-cnt_${sId}`));
+
+                    if (isNaN(x))
+                        x = 0;
+
+                    x = x + 1;
+
+                    $sChatCntMain.attr('data-datatime', dateFormat(new Date()));
+                    $sChatCntMain.attr(`data-cnt_${sId}`, x);
+
+                }
+                else {
+                    iCnt = parseInt($sChatCntMain.attr('data-grp')) + 1;
+
+
+
+                    $sChatCntMain.attr('data-grp', iCnt);
+                    x = parseInt($sChatCntMain.attr(`data-grp_${sId}`));
+
+                    if (isNaN(x))
+                        x = 0;
+
+                    x = x + 1;
+
+                    $sChatCntMain.attr('data-datatime', dateFormat(new Date()));
+                    $sChatCntMain.attr(`data-grp_${sId}`, Grp);
+                    $sChatCntMain.attr('data-datatime', dateFormat(new Date()));
+
+
+                }
+
+
+
+                //$("#spnReceivedChatNos").text(X).show();
+                //$("#spnReceivedChatNos").parent().show();
+
+                //alertSoundsDelay('C');
+
+                $("#aChat").attr("onclick", "getPendingChatsForMe()");
+
+
+            });
+
+
+
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+
+}
+
+function getPendingChatsForMe() {
+
+    $("#aChat").attr("onclick", "openChatWindow(true)");
+    $(".chatOfflineNosReceived").hide();
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetPendingChat",
+        dataType: "json",
+        success: function (msg) {
+
+            var xmlDoc = $.parseXML(msg.d);
+
+            $(xmlDoc).find('Table1').each(function () {
+                var sE1 = openChatWindow(true);
+                $("#" + sE1).attr('data-b', "N");
+                $("#" + sE1 + "user").val($(this).find('FROM').text().trim()).trigger('change');
+
+
+                setTimeout(function () {
+                    $("#select2-" + sE1 + "user-results").parent().parent().hide();
+                }, 1000);
+
+
+            });
+
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+
+}
+
+
+function openChatWindowNewBox(popNames) {
+
+
+    let iChID = my.id.toString() + $.now()
+    let sEl = "chatId" + iChID;
+
+    let sData = sChatPop
+    let x = 0;
+
+
+    $("#dChatMain .anzPopTitle").each(function () {
+        if ($(this).text() == "Chat")
+            x = 1;
+    });
+
+    if (x == 1)
+        return;
+
+
+    my.chatPops = my.chatPops + 1;
+    my.chatPopsNotDecr = my.chatPopsNotDecr + 1;
+
+    $("#dChatMainChBxs").prepend(sData.replace(/<##ID>/g, sEl));
+
+
+    $("#" + sEl + "text").removeAttr('contenteditable');
+    $("#" + sEl).attr("data-chid", iChID);
+
+
+    getAllUsersEntity_Ses(sEl);
+
+    popChatUsersList(sEl, popNames);
+
+    if (my.showHideChatDateTimeStamp) {
+
+        $(".clsShowHideDTStmpIcn").text("visibility");
+        my.showHideChatDateTimeStamp = true;
+        $(".clsShowHideChatDateTime").css({ "display": "block", "padding-right": "0px" });
+        $(".chatLineDateTimeStap").css("display", "inline-block");
+
+    }
+    else {
+
+        $(".clsShowHideDTStmpIcn").text("visibility_off");
+        my.showHideChatDateTimeStamp = false;
+        $(".clsShowHideChatDateTime").css({ "display": "inline-block", "padding-right": "5px" });
+        $(".chatLineDateTimeStap").css("display", "none");
+
+    }
+
+
+    return sEl;
+}
+
+function popPartnersChatWindow(windowBlobID, User) {
+
+    //  if (my.chatPops == 10) return;
+
+    var aObj;
+    var x = 0;
+
+    var sID = windowBlobID.replace("blob", "");
+
+    $(".clsChatWindows").each(function (index) {
+
+        aObj = $(this);
+
+        if (aObj.attr('data-id') == User) {
+
+
+            var sText = $("#dChatMain").html();
+            var sOldID = aObj.attr("id");
+
+            $("#dChatMain").html(replaceAll(sText, sOldID, sID))
+
+            $("#" + windowBlobID).removeClass('chatBlobDis');
+
+            $("#" + windowBlobID.replace('blob', 'text')).attr('contenteditable', 'true');
+
+
+            x++;
+        }
+
+    })
+
+    if (x != 0) return;
+
+
+
+    my.chatPops = my.chatPops + 1;
+    my.chatPopsNotDecr = my.chatPopsNotDecr + 1;
+
+    var sEl = windowBlobID.replace('blob', '');
+
+
+
+    if ($("#dChatMain").css("display") == "none") {
+
+        $('#dChatMain').modal({
+
+            inDuration: 0,
+            outDuration: 0,
+            complete: function () {
+                $('#modMenu').modal('close');
+            },
+            dismissible: false,
+            opacity: 0,
+            startingTop: '5%',
+            ready: function (modal, trigger) {
+
+                $('#dChatMain').css("top", "15px");
+                $(".modal-overlay").hide(100);
+
+                makeModalDraggable('#dChatMain');
+
+
+                //$('#dChatMain').draggable({
+                //    handle: "#dChatMainMovable",
+                //    snapMode: 'inner',
+                //    containment: [-1000, 0, 1000, $("body").height() - 50]
+                //});
+
+            }
+        });
+
+        $("#dChatMain").modal('open');
+    }
+
+
+    let sData = sChatPop;
+
+    $("#dChatMainChBxs").prepend(sData.replace(/<##ID>/g, sEl));
+
+
+    getAllUsersEntity_Ses(sEl);
+
+
+    $("#" + sEl).attr("data-id", User);
+    $("#" + sEl + "title").html("<span id='" + sEl + "blob' class='chatBlob'></span>" + getAvatarByID(User) + " " + getFullNameEntByID(User));
+    $("#" + sEl + "table").remove();
+
+    $.connection.hub.start().done(function () {
+        anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'OnlineUserYes_Chat', '', '', my.id, windowBlobID);
+    });
+
+
+    const data = JSON.stringify({
+        U1: User,
+        WD: parseInt(my.selectedWorkSpace)
+    });
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetChat",
+        data: data,
+        dataType: "xml",
+        success: function (msg) {
+
+            var iCntOfMails;
+            my.chatTop500FlagRec = 0;
+
+            $(msg).find('B').each(function () {
+                iCntOfMails = parseInt($(this).find('cntL').text().trim());
+            });
+
+            $(msg).find('A').each(function () {
+                my.chatTop500FlagRec = parseInt($(this).find('I').text().trim());
+                appendChatLine($(this).find('F').text().trim(), sEl, $(this).find('M').text().trim(), $(this).find('D').text(), 'P', false);
+            });
+
+            $("#" + sEl + "messages").prepend('<div onclick="loadMoreChatLines(this)" id="' + sEl + "more" + '" style="width:100%; text-align:center; cursor:pointer">Load more...</div>');
+            $("#" + sEl + "blob").removeClass('chatBlobDis');
+            $("#" + sEl + "text").attr('contenteditable', 'true');
+            $("#" + sEl + "AddEmojiToChat").show();
+
+            $(".select2-dropdown").hide();
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+
+}
+
+function popChatUsersList(sEl, popNames) {
+
+    var aUsers = [];
+    $(".clsChatWindows").each(function (index) {
+        if ($(this).attr('data-id') != undefined)
+            aUsers.push($(this).attr('data-id').toString());
+    });
+
+    let sTemp = my.aUserEntId_First_LastName;
+
+    $(sTemp).find('option').each(function () {
+
+        if ($(this).attr("value") == my.id.toString())
+            $(this).remove();
+
+        var iArr = jQuery.inArray($(this).attr("value").toString(), aUsers);
+
+        if (iArr != -1) {
+            $(this).remove();
+        }
+
+    });
+
+
+
+    $("#" + sEl + "user").empty().append('<option value="-1" disabled selected>Select who to chat with</option>').append(sTemp.html()).select2({ width: '100%' });
+
+    $.each(groups.grId, function (index, value) {
+        $("#" + sEl + "user").append(`<option data-grp='1' value="${value}">${groups.grNm[index]}</option>`);
+
+    });
+
+
+    $("#" + sEl + "user").select2({
+
+        templateResult: formatState,
+        dropdownAutoWidth: true,
+        width: '100%'
+    });
+
+
+    loadAvatars_Chats(sEl + "user");
+
+
+    //if (popNames) {
+    //    setTimeout(function () {
+    //        $("#" + sEl + "user").select2('open')
+    //    }, 100)
+    //}
+
+}
+
+
+
+function loadAvatars_Chats(ID) {
+
+
+    var sAvatar = "";
+
+    $("#" + ID).select2(
+        {
+            templateResult: function (userDD) {
+
+                var a = usersEnt.id.indexOf(userDD.id);
+                var o = users.id.indexOf(userDD.id);
+
+                let sOnline = "";
+
+                if (users.Online[o] == "Y")
+                    sOnline = "onlineBottomGreenBlob";
+
+                var $span;
+                if (a == -1)
+                    if (userDD.disabled)
+                        $span = $(`<span style='color:black'>${userDD.text}</span>`);
+                    else {
+                        sAvatar = `<img class='clsAssoAvtr clsNoDarkTheme clsAvtrImg  clsGrpAvtar' data-grid = '${userDD.id}' src='profileImages/group.png'/>`;
+                        $span = $(`<span>${sAvatar}&nbsp;&nbsp;${userDD.text}</span>`);
+                    }
+                else {
+                    if (usersEnt.avatar[a] == "") {
+                        let sName = usersEnt.firstName[a].toString().trim() + ' ' + usersEnt.lastName[a].toString().trim();
+                        sAvatar = "<span data-userid='" + usersEnt.id[a] + "' class='onlineBottomGreenBlobN " + sOnline + "'></span><span data-userid='" + usersEnt.id[a] + "' style='background-color:" + getRandomBackgroundColor(sName.split(" ").map((n) => n[0]).join("").substring(0, 2)) + "' class='clsNoImgAvatarSm clsNoDarkTheme clsAvtrNoImg'>" + sName.split(" ").map((n) => n[0]).join("").substring(0, 2) + "</span>";
+                    }
+                    else
+                        sAvatar = "<span data-userid='" + usersEnt.id[a] + "' class='onlineBottomGreenBlobN " + sOnline + "'></span><img data-userid='" + usersEnt.id[a] + "' class='clsAssoAvtr clsNoDarkTheme clsAvtrImg ' src='" + "profileImages/" + usersEnt.id[a] + "/" + usersEnt.avatar[a].trim() + "' />";
+
+                    $span = $(`<span>${sAvatar}&nbsp;&nbsp;${userDD.text}</span>`);
+                }
+                return $span;
+            }, width: '100%'
+        });
+
+    $("#select2-sProfileByAdmin_Users-container").css("font-size", "1.2rem");
+}
+
+
+function endsChatSendButton(item) {
+
+
+    //if ($(item).text().toString().trim() == "")
+    //    $("#" + $(item).attr("id").replace("text", "button")).css("opacity", ".3");
+    //else
+    //    $("#" + $(item).attr("id").replace("text", "button")).css("opacity", ".8");
+
+}
+
+function partnerAccptedChar(CharID, Partner) {
+
+    $("#" + CharID).removeClass('chatBlobDis');
+}
+
+function loadMoreChatLines(item) {
+
+    var sEl = $(item).attr('id').replace('more', '');
+    $(item).remove();
+
+
+
+    const data = JSON.stringify({
+        U1: parseInt($("#" + sEl).attr("data-id")),
+        iLID: my.chatTop500FlagRec,
+        WD: parseInt(my.selectedWorkSpace)
+
+    });
+
+
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetChatMore",
+        data: data,
+        dataType: "xml",
+        success: function (msg) {
+
+            var iCntOfMails;
+            $(msg).find('B').each(function () {
+                iCntOfMails = parseInt($(this).find('cntL').text().trim());
+            });
+
+            my.chatTop500FlagRec = 0;
+
+            $(msg).find('A').each(function () {
+                my.chatTop500FlagRec = parseInt($(this).find('I').text().trim());
+                appendChatLine($(this).find('F').text().trim(), sEl, $(this).find('M').text().trim(), $(this).find('D').text(), 'P', true);
+            });
+
+            if (iCntOfMails >= my.maxChatLinesPerSession)
+                $("#" + sEl + "messages").prepend('<div onclick="loadMoreChatLines(this)" id="' + sEl + "more" + '" style="width:100%; text-align:center; cursor:pointer">Load more...</div>');
+
+            //$(".clsShowHideChatDateTime").css({ "display": "block", "padding-right": "0px" });
+            //$(".chatLineDateTimeStap").css("display", "inline-block");
+
+            //my.showHideChatDateTimeStamp = false;
+            //showHideChatDateTimeStamp()
+
+
+        },
+        error: function (request, status, error) {
+
+
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+}
+
+function selectChatPartner(item, sFrom) {
+
+
+    var sChID = "";
+    var cPanelID = "";
+    let bGroup = false;
+
+    if (sFrom == undefined)
+        sFrom = "";
+
+    if (sFrom != "") {
+        sChID = sFrom;
+        cPanelID = $(item).parent().attr("id");
+        /*cPanelID =  $("#dChatMain").find(".clsChatWindows").last().attr("id");*/
+    }
+    else {
+        sChID = $(item).val() == null ? '' : $(item).val();
+
+        if (sChID != "")
+            cPanelID = $(item).attr("data-popid");
+
+    }
+
+    let sCtrlID = '#' + cPanelID;
+
+    let sUserTitile = "<span id='" + cPanelID + "blob' class='chatBlob chatBlobDis'></span>" + getFullNameEntByID(parseInt(sChID));
+    let sTitle = "";
+    let iGrpMembers = [];
+
+    if ($(sCtrlID + ' :selected').attr("data-grp") == "1") {
+        bGroup = true;
+
+        let x = $(sCtrlID + ' :selected').val();
+        let sAvtrs = "";
+
+        let iLen = groups.users.grId.length;
+
+        for (let i = 0; i < iLen; i++) {
+
+            if (groups.users.grId[i] == x) {
+
+                let sUID = groups.users.uId[i]
+
+                iGrpMembers.push(sUID);
+
+                if (sAvtrs == "")
+                    sAvtrs = `${getAvatarEntByID(sUID)}`;
+                else
+                    sAvtrs = sAvtrs + ` ${getAvatarEntByID(sUID)}`;
+
+
+                sTitle = sTitle + getFullNameEntByID(sUID) + '\n';
+
+                //if (iMultiGrp == "")
+                //    iMultiGrp = groups.users.uId[i];
+                //else
+                //    iMultiGrp = iMultiGrp + "·" + groups.users.uId[i];
+            }
+        }
+
+        sUserTitile = `<span id='${cPanelID}blob' class='chatBlob chatBlobDis' style='display:none'></span><span style='font-size:11px; position: relative; top: -4px;'>${sAvtrs}</span>`;
+    }
+
+    $(sCtrlID + "title").attr("title", sTitle);
+    $(sCtrlID + "title").html(sUserTitile);
+    $(sCtrlID).attr("data-grpusers", iGrpMembers.toString());
+
+
+    $.connection.hub.start().done(function () {
+
+        if (bGroup) {
+
+            iGrpMembers.forEach(function (aChID) {
+
+                if (aChID != my.id)
+                    anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'OnlineUser_Chat', '', '', cPanelID + "blob", aChID, my.sessionID);
+            });
+
+
+        }
+        else
+            anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'OnlineUser_Chat', '', '', cPanelID + "blob", sChID, my.sessionID);
+
+
+    });
+
+    //  $(`#${cPanelID}`).attr("data-used", "t");
+
+
+    $(sCtrlID + "text").removeAttr('contenteditable');
+
+
+    const data = JSON.stringify({
+        U1: sChID,
+        WD: parseInt(my.selectedWorkSpace)
+    });
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/GetChat",
+        data: data,
+        dataType: "xml",
+        success: function (msg) {
+
+
+            var iCntOfMails;
+
+            $(msg).find('B').each(function () {
+                iCntOfMails = parseInt($(this).find('cntL').text().trim());
+            });
+
+            my.chatTop500FlagRec = 0;
+
+            $(msg).find('A').each(function () {
+                my.chatTop500FlagRec = parseInt($(this).find('I').text().trim());
+                appendChatLine($(this).find('F').text().trim(), cPanelID, $(this).find('M').text().trim(), $(this).find('D').text().trim(), 'P', false);
+            });
+
+            if (iCntOfMails > my.maxChatLinesPerSession)
+                $(sCtrlID + "messages").prepend('<div onclick="loadMoreChatLines(this)" id="' + cPanelID + "more" + '" style="width:100%; text-align:center; cursor:pointer">Load more...</div>');
+
+            $(sCtrlID + "text").attr('contenteditable', 'true');
+            $(sCtrlID).attr("data-id", sChID);
+            $(sCtrlID + "table").remove();
+            $(sCtrlID + "text").focus();
+            $(sCtrlID + "messages").css("height", "281px");
+            $(sCtrlID + "AddEmojiToChat").show();
+
+
+
+            let x = $("#dChatMain .clsChatWindows").length;
+
+            let sBcol = "";
+
+            if (x <= materialColors.length)
+                sBcol = materialColors[x];
+            else
+                sBcol = materialColors[Math.floor(Math.random() * (200 - 50 + 1)) + 50];
+
+
+
+            $(sCtrlID).css("box-shadow", `0 0 0 1px ${sBcol}, 0 0 0 4px white, 0 0 0 5px black`);
+
+            //$(sCtrlID).css("border-color", sBcol);
+            //$(sCtrlID).css("border-width", "2px");
+
+
+        },
+        complete: function () {
+
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+}
+
+function openChatWindowOfPartnerIfOnline(sFrom, ChatID, Message) {
+
+    $(".cmaiCardNotesPops").hide();
+
+    var x = 0;
+    $(".clsChatWindows").each(function (index) {
+        var aObj = $(this);
+        if (aObj.attr('data-id') == sFrom) {
+            x++;
+        }
+    })
+
+    if (x == 0)  //windowBlobID, User
+        popPartnersChatWindow(ChatID + 'blob', sFrom);
+
+}
+
+
+function showHideChatDateTimeStamp(sID) {
+
+
+    let oObj = `#${sID}contents`;
+
+    if ($(`${oObj} .clsShowHideDTStmpIcn`).text() == "visibility") {
+
+        $(`${oObj} .clsShowHideDTStmpIcn`).text("visibility_off");
+
+        $(`${oObj} .clsShowHideChatDateTime`).css({ "display": "inline-block", "padding-right": "5px" });
+        $(`${oObj} .chatLineDateTimeStap`).css("display", "none");
+
+    }
+    else {
+
+        $(`${oObj} .clsShowHideDTStmpIcn`).text("visibility");
+
+        $(`${oObj} .clsShowHideChatDateTime`).css({ "display": "block", "padding-right": "0px" });
+        $(`${oObj} .chatLineDateTimeStap`).css("display", "inline-block");
+    }
+
+}
+
+function sendChatFirstPhace(item, fr) {
+
+    var objT;
+
+    if (fr == 't')
+        objT = $(item);
+    else
+        objT = $("#" + $(item).attr("id").replace("button", "text"));
+
+    if (objT.text().toString().trim() == "") return;
+
+
+
+
+    loaderShowHide("T", true);
+    $(item).addClass("disabled");
+
+    my.iOKtoSave_ImageCnt = 0;
+
+    var content = objT.html();
+
+    var imagesAll = content.match(/<img[^>]+>/g);
+
+    var images = [];
+
+    if (imagesAll) {
+        images = imagesAll.filter(function (img) {
+            return /src\s*=\s*["']data:image\/[^"']+["']/i.test(img);
+        });
+    }
+
+
+
+    var x = 0;
+
+    if (images && images.length > 0) {
+
+        my.iOKtoSave_ImageCnt = images.length;
+
+        images.forEach(function (imageTag) {
+
+            x++;
+
+            var srcMatches = imageTag.match(/src=["']([^"']+)["']/);
+
+            if (srcMatches) {
+                var base64Data = srcMatches[1].split(",")[1];
+                var fileName = 'im' + my.id.toString() + Date.now() + x.toString() + ".png";
+
+                if (base64Data != undefined) {
+                    saveEditorImage(base64Data, fileName, imageTag, objT, "CH", item, fr);
+                    if (my.iOKtoSave_ImageCnt >= 1) {
+                        var binaryData = atob(base64Data);
+                        var imageSizeInBytes = binaryData.length;
+                        var imageSizeInKB = imageSizeInBytes / 1024;
+                        wait(parseInt(imageSizeInKB) * 2);
+                    }
+                }
+                else {
+                    my.iOKtoSave_ImageCnt--;
+                    if (my.iOKtoSave_ImageCnt == 0) {
+                        sendChat(item, fr);
+                    }
+                }
+            }
+        });
+    }
+    else
+        sendChat(item, fr);
+
+
+}
+
+function sendChat(item, fr) {
+
+    loaderShowHide("F");
+
+
+    var objT;
+    var sOnLine = 0;
+
+    if (fr == 't')
+        objT = $(item);
+    else
+        objT = $("#" + $(item).attr("id").replace("button", "text"));
+
+    if (objT.text().toString().trim() == "") return;
+
+
+    let chID = objT.attr("id").replace("text", "");
+
+
+
+    if ($("#" + objT.attr("id").replace('text', 'blob')).hasClass('chatBlobDis'))
+        sOnLine = 1;
+
+    var recID = $("#" + objT.attr("id").replace('text', '')).attr("data-id");
+
+    insertChatLine(recID, objT.attr("id").replace('text', ''), escape(objT.html().toString().trim()), sOnLine);
+    appendChatLine(my.id, objT.attr("id").replace('text', ''), escape(objT.html().toString().trim()), new Date(), 'A', false);
+
+    $.connection.hub.start().done(function () {
+
+        let sChatIDs = $("#" + chID).attr("data-grpusers")
+
+        if (sChatIDs != "") {
+            let aChatIDs = sChatIDs.split(",");
+            aChatIDs.forEach(function (arecID) {
+
+                if (arecID != my.id)
+                    anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'ChatOngoing', new Date(), arecID, objT.attr("id").replace('text', ''), escape(objT.html().toString().trim()), my.sessionID);
+
+            });
+        }
+
+        anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'ChatOngoing', new Date(), recID, objT.attr("id").replace('text', ''), escape(objT.html().toString().trim()), my.sessionID);
+    });
+
+    objT.text("");
+
+    $(item).removeClass("disabled");
+
+}
+
+function partnerIsTypingChat(item) {
+
+    $.connection.hub.start().done(function () {
+        anPsh.server.send(my.EntityID, my.selectedWorkSpace, my.id, 'PartnerIsTyping', '', '', $(item).attr("id").replace('text', '').replace('chatId', ''), $("#" + $(item).attr("id").replace('text', '')).attr('data-id'), my.sessionID);
+    });
+}
+
+function appendChatLine(sUser, chatID, sValue, sDate, sAppendOrPrepend, LoadMore) {
+
+    var sLine = "";
+
+    if (sUser == my.id) {
+        sLine = "<div class='clsChatLineRightMain'><div class='clsChatLineRightSub'><div class='clsShowHideChatDateTime'  style='text-align: right;'> <span style='border-color: #a0e550;' class='chatLineDateTimeStap' >" + moment(new Date(sDate)).format("ddd YYYY-MM-DD") + " | " + moment(new Date(sDate)).format("h:mm:ss A") + "</span></div>" + unescape(sValue) + "</div></div>"
+    }
+    else {
+        if (my.chatPopsNotDecr == 1)
+            sLine = "<div class='clsChatLineLeftMain'><div style='background-color:" + sBackgroundColors1[0] + "' class='clsChatLineLeftSub'> <div class='clsShowHideChatDateTime' style='text-align: left;'><span title = '" + getFullNameEntByID(sUser) + "'>" + getAvatarEntByID(sUser) + " <span style='border-color: #A1CEE2' class='chatLineDateTimeStap'>" + moment(new Date(sDate)).format("ddd YYYY-MM-DD") + " | " + moment(new Date(sDate)).format("h:mm:ss A") + "</span></div>" + unescape(sValue) + "</span></div></div>"
+        else {
+            if (my.chatPopsNotDecr == 15)
+                my.chatPopsNotDecr = 2;
+
+            sLine = "<div class='clsChatLineLeftMain'><div style='background-color:" + sBackgroundColors1[my.chatPopsNotDecr] + "' class='clsChatLineLeftSub'> <div class='clsShowHideChatDateTime' style='text-align: left;'><span title = '" + getFullNameEntByID(sUser) + "'>" + getAvatarEntByID(sUser) + " <span style='border-color: #A1CEE2' class='chatLineDateTimeStap'>" + moment(new Date(sDate)).format("ddd YYYY-MM-DD") + " | " + moment(new Date(sDate)).format("h:mm:ss A") + "</span></div>" + unescape(sValue) + "</span></div></div>"
+
+        }
+    }
+
+    var oObj = $("#" + chatID + "messages");
+
+
+    if (sAppendOrPrepend == 'P')
+        oObj.prepend(sLine);
+    else
+        oObj.append(sLine);
+
+
+    if (my.showHideChatDateTimeStamp) {
+        $(".clsShowHideChatDateTime").css({ "display": "block", "padding-right": "0px" });
+        $(".chatLineDateTimeStap").css("display", "inline-block");
+    }
+    else {
+        $(".clsShowHideChatDateTime").css({ "display": "inline-block", "padding-right": "5px" });
+        $(".chatLineDateTimeStap").css("display", "none");
+    }
+
+    var $target = oObj;
+
+    if (LoadMore)
+        $target.animate({ scrollTop: 0 }, 0);
+    else
+        $target.animate({ scrollTop: oObj.prop('scrollHeight') }, 0);
+
+}
+
+function insertChatLine(sTo, sChatID, sMes, sSt) {
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "Main.aspx/InsertChatLine",
+        data: "{'sTo':" + sTo + ", 'sMes':'" + sMes + "', 'sSt':" + sSt + ", 'WS':" + parseInt(my.selectedWorkSpace) + "}",
+        dataType: "json",
+        success: function (msg) {
+            var xmlDoc = $.parseXML(msg.d);
+        },
+        error: function (request, status, error) {
+            loaderShowHide("F");
+            return false;
+        }
+    });
+
+}
+
+function CloseAllChatPops() {
+    $("#dChatMainChBxs .clsChatPop").remove();
+    $(".clsChatUsersList").css("opacity", "1").css("pointer-events", "auto");
+
+
+    $(".chat-border-tag").remove();
+    localStorage.removeItem("chatBorderTags");
+
+    addRemoveCharPopOpened()
+
+
+    $("#delClearAllChats").css({
+        "opacity": ".5",
+        "cursor": "default"
+    });
+
+}
+
+
+
+
+/*chathuka codes for chat tags 2025/11/13*/
+
+$(document).ready(function () {
+    const $container = $("#dChatMainChBxs");
+    const STORAGE_KEY = "chatBorderTags";
+    const GAP = 2;
+    const BORDER_THRESHOLD = 5;
+
+
+
+    restoreTagsFromStorage();
+    setTimeout(sortAndRearrangeTagsClockwise, 100);
+
+
+
+
+    let resizeTimeout;
+    $(window).on('resize', function () {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+            repositionPopupsOnResize();
+            repositionTagsOnResize();
+            saveTagsToStorage();
+        }, 100);
+    });
+
+
+    function repositionPopupsOnResize() {
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+
+        $(".clsChatPop").each(function () {
+            const $popup = $(this);
+            if ($popup.css('display') === 'none') return;
+
+            const pw = $popup.outerWidth();
+            const ph = $popup.outerHeight();
+            let left = $popup.position().left;
+            let top = $popup.position().top;
+
+            const wasAtLeftBorder = left <= BORDER_THRESHOLD;
+            const wasAtRightBorder = left + pw >= cw - BORDER_THRESHOLD;
+            const wasAtTopBorder = top <= BORDER_THRESHOLD;
+            const wasAtBottomBorder = top + ph >= ch - BORDER_THRESHOLD;
+
+            if ($popup.data('leftPercent') !== undefined && $popup.data('topPercent') !== undefined) {
+                let newLeft = ($popup.data('leftPercent') / 100) * cw;
+                let newTop = ($popup.data('topPercent') / 100) * ch;
+
+                if (wasAtLeftBorder) {
+                    newLeft = 0;
+                } else if (wasAtRightBorder) {
+                    newLeft = Math.max(0, cw - pw);
+                }
+
+                if (wasAtTopBorder) {
+                    newTop = 0;
+                } else if (wasAtBottomBorder) {
+                    newTop = Math.max(0, ch - ph);
+                }
+
+                if (!wasAtLeftBorder && !wasAtRightBorder && newLeft + pw > cw) {
+                    newLeft = Math.max(0, cw - pw);
+                }
+                if (!wasAtTopBorder && !wasAtBottomBorder && newTop + ph > ch) {
+                    newTop = Math.max(0, ch - ph);
+                }
+
+                left = newLeft;
+                top = newTop;
+                $popup.css({ left: newLeft + 'px', top: newTop + 'px' });
+            }
+
+            const isAtLeftBorder = left <= BORDER_THRESHOLD;
+            const isAtRightBorder = left + pw >= cw - BORDER_THRESHOLD;
+            const isAtTopBorder = top <= BORDER_THRESHOLD;
+            const isAtBottomBorder = top + ph >= ch - BORDER_THRESHOLD;
+
+            const userID = $popup.attr('data-uid');
+            const hasPrimaryTag = $(`.chat-border-tag[data-uid="${userID}"]`).length > 0;
+
+            if (!hasPrimaryTag) {
+                let newSide = null;
+                const borders = {
+                    left: isAtLeftBorder,
+                    right: isAtRightBorder,
+                    top: isAtTopBorder,
+                    bottom: isAtBottomBorder
+                };
+
+                if (isAtLeftBorder) newSide = "right";
+                else if (isAtRightBorder) newSide = "left";
+                else if (isAtTopBorder) newSide = "bottom";
+
+                if (newSide) {
+                    const currentSide = $popup.data('secondaryTagSide');
+
+                    if (!$popup.find('.secondary-chat-tag').length || currentSide !== newSide) {
+                        $popup.find('.secondary-chat-tag').remove();
+                        showSecondaryTag($popup, borders);
+                        $popup.data('secondaryTagSide', newSide);
+                    } else {
+                        updateSecondaryTagPosition($popup, newSide);
+                    }
+                } else {
+                    $popup.find('.secondary-chat-tag').remove();
+                    $popup.removeData('secondaryTagSide');
+                }
+            } else {
+                $popup.find('.secondary-chat-tag').remove();
+                $popup.removeData('secondaryTagSide');
+            }
+        });
+    }
+
+    function repositionTagsOnResize() {
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+
+        $(".chat-border-tag:visible").each(function () {
+            const $tag = $(this);
+            const side = $tag.attr('data-border'); // reliable — set by applyPosition/updateTagLayout
+
+            if (!side) return;
+
+            const borders = { top: side === 'top', bottom: side === 'bottom', left: side === 'left', right: side === 'right' };
+
+            // Re-apply layout so border-radius and flex match the current border
+            updateTagLayout($tag, borders);
+
+            const tw = $tag.outerWidth();
+            const th = $tag.outerHeight();
+
+            if (side === 'top' || side === 'bottom') {
+                let left = parseFloat($tag.css('left'));
+                if (left + tw > cw) $tag.css('left', Math.max(0, cw - tw) + 'px');
+            } else {
+                let top = parseFloat($tag.css('top'));
+                if (top + th > ch) $tag.css('top', Math.max(0, ch - th) + 'px');
+            }
+        });
+    }
+
+    function updateSecondaryTagPosition($popup, side) {
+        const $secondary = $popup.find('.secondary-chat-tag');
+        if (!$secondary.length) return;
+
+        const userID = $popup.attr("data-uid") || "Unknown";
+        const username = $popup.find(".clsChatUsersId").text().trim() || userID;
+
+        $secondary.css({
+            top: '', bottom: '', left: '', right: '',
+            transform: '', flexDirection: '', gap: '', alignItems: ''
+        });
+
+        const $tagText = $secondary.find('.tag-text');
+        const $tagClose = $secondary.find('.secondary-tag-close');
+
+        if (side === "right") {
+            // Right border: X T layout
+            const verticalText = username.split("").join("<br>");
+            $tagText.html(verticalText);
+            $secondary.css({
+                left: "-28px",
+                top: "20%",
+                transform: "translateY(-50%)",
+                flexDirection: "row",
+                gap: "4px",
+                alignItems: "flex-start"
+            });
+            $tagClose.css({
+                order: 0,
+                marginBottom: "0px",
+                marginTop: "0px",
+                position: "relative",
+                top: "auto",
+                right: "auto"
+            });
+            $tagText.css({
+                order: 1,
+                textAlign: "right",
+                lineHeight: "12px",
+                marginTop: "0px"
+            });
+        } else if (side === "left") {
+            // Left border: T X layout
+            const verticalText = username.split("").join("<br>");
+            $tagText.html(verticalText);
+            $secondary.css({
+                right: "-28px",
+                top: "20%",
+                transform: "translateY(-50%)",
+                flexDirection: "row",
+                gap: "4px",
+                alignItems: "flex-start"
+            });
+            $tagText.css({
+                order: 0,
+                textAlign: "left",
+                lineHeight: "12px",
+                marginTop: "0px"
+            });
+            $tagClose.css({
+                order: 1,
+                marginBottom: "0px",
+                marginTop: "0px",
+                position: "relative",
+                top: "auto",
+                right: "auto"
+            });
+        } else if (side === "bottom") {
+            $tagText.html(username);
+            $secondary.css({
+                left: "15%",
+                bottom: "-25px",
+                transform: "translateX(-50%)",
+                flexDirection: "row",
+                gap: "6px",
+                alignItems: "center"
+            });
+            $tagClose.css({
+                order: 1,
+                marginBottom: "0px",
+                position: "relative",
+                top: "auto",
+                right: "auto"
+            });
+            $tagText.css({
+                order: 0,
+                textAlign: "left",
+                lineHeight: "normal"
+            });
+        } else if (side === "top") {
+            $tagText.html(username);
+            $secondary.css({
+                left: "15%",
+                top: "-25px",
+                transform: "translateX(-50%)",
+                flexDirection: "row",
+                gap: "6px",
+                alignItems: "center"
+            });
+            $tagClose.css({
+                order: 1,
+                marginBottom: "0px",
+                position: "relative",
+                top: "auto",
+                right: "auto"
+            });
+            $tagText.css({
+                order: 0,
+                textAlign: "left",
+                lineHeight: "normal"
+            });
+        }
+    }
+
+    $container.on("mousedown", ".clsChatPop", function () {
+        const $popup = $(this);
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+        const pos = $popup.position();
+
+        $popup.data('leftPercent', (pos.left / cw) * 100);
+        $popup.data('topPercent', (pos.top / ch) * 100);
+    });
+
+    // ========== EVENT HANDLERS ==========
+
+    $container.on("mouseup", ".clsChatPop", function () {
+        const $popup = $(this);
+        const pos = $popup.position();
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+        const pw = $popup.outerWidth();
+        const ph = $popup.outerHeight();
+        const halfW = pw / 2;
+        const halfH = ph / 2;
+
+        const borders = {
+            left: pos.left <= -halfW,
+            right: pos.left + halfW >= cw,
+            top: pos.top <= -halfH,
+            bottom: pos.top + halfH >= ch
+        };
+
+        if (borders.left || borders.right || borders.top || borders.bottom) {
+            convertPopupToTag($popup, borders);
+        }
+
+        $popup.data('leftPercent', (pos.left / cw) * 100);
+        $popup.data('topPercent', (pos.top / ch) * 100);
+    });
+
+    $container.on("mousemove", ".clsChatPop", function (e) {
+        if ((e.buttons & 1) !== 1) return;
+
+        const $popup = $(this);
+        const pos = $popup.position();
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+        const pw = $popup.outerWidth();
+
+        const borders = {
+            left: pos.left <= 0,
+            right: pos.left + pw >= cw,
+            top: pos.top <= 0,
+            bottom: pos.top + $popup.outerHeight() >= ch
+        };
+
+        if (borders.left || borders.right || borders.top || borders.bottom) {
+            showSecondaryTag($popup, borders);
+        } else {
+            $popup.find(".secondary-chat-tag").remove();
+        }
+    });
+
+    $(document).on("click", ".chat-border-tag", function () {
+        const userID = $(this).attr("data-uid");
+        const grp = $(this).attr("data-grp") || "0";
+
+        $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "0.5").css("pointer-events", "auto");
+
+        reopenChatPopup(userID,grp);
+        $(this).remove();
+        saveTagsToStorage();
+    });
+
+    $(document).on("click", ".chat-tag-close", function (e) {
+        e.stopPropagation();
+        const $tag = $(this).closest(".chat-border-tag");
+        const userID = $tag.attr("data-uid");
+
+        if ($(`.clsChatPop[data-uid='${userID}']`).length === 0) {
+            $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "1").css("pointer-events", "auto");
+        }
+
+
+        $tag.fadeOut('fast', function () {
+            $(this).remove();
+            saveTagsToStorage();
+        });
+    });
+
+    $("#Sorttagsbutton").on("click", sortAndRearrangeTagsClockwise);
+
+    // ========== SECONDARY TAG ==========
+
+    function showSecondaryTag($popup, borders) {
+        if ($popup.find(".secondary-chat-tag").length) return;
+
+        const userID = $popup.attr("data-uid") || "Unknown";
+        const username = $popup.find(".clsChatUsersId").text().trim() || userID;
+
+        const $secondary = $(`
+        <div class="secondary-chat-tag" data-is-temporary="true">
+            <span class="tag-text">${username}</span>
+            <span class="secondary-tag-close">×</span>
+        </div>
+    `).css({
+            position: "absolute",
+            padding: "2px 6px",
+            background: "rgb(255, 255, 255)",
+            color: "rgb(7, 7, 7)",
+            fontSize: "11px",
+            fontWeight: "400",
+            borderRadius: "12px",
+            display: "flex",
+            zIndex: 999999,
+            cursor: "default",
+            border: `1px solid ${$popup.attr("data-color") || "#333"}`
+        });
+
+        $secondary.on("click", ".secondary-tag-close", function (e) {
+            e.stopPropagation();
+            $secondary.remove();
+            $popup.remove();
+            saveTagsToStorage();
+        });
+
+        const verticalText = username.split("").join("<br>");
+
+        if (borders.left) {
+            $secondary.find(".tag-text").html(verticalText);
+            $secondary.css({
+                right: "-40px",
+                top: "0px",
+                flexDirection: "column",
+                alignItems: "center",
+                width: "40px"
+            });
+            $secondary.find(".tag-text").css({
+                order: 1,
+                textAlign: "center",
+                lineHeight: "13px"
+            });
+            $secondary.find(".secondary-tag-close").css({
+                order: 0,
+                fontSize: "14px",
+                cursor: "pointer",
+                alignSelf: "flex-end",
+                lineHeight: "1",
+                padding: "0"
+            });
+
+        } else if (borders.right) {
+            $secondary.find(".tag-text").html(verticalText);
+            $secondary.css({
+                left: "-40px",
+                top: "0px",
+                flexDirection: "column",
+                alignItems: "center",
+                width: "40px"
+            });
+            $secondary.find(".tag-text").css({
+                order: 1,
+                textAlign: "center",
+                lineHeight: "13px"
+            });
+            $secondary.find(".secondary-tag-close").css({
+                order: 0,
+                fontSize: "14px",
+                cursor: "pointer",
+                alignSelf: "flex-end",
+                lineHeight: "1",
+                padding: "0"
+            });
+
+        } else if (borders.top) {
+            $secondary.css({
+                left: "0px",
+                bottom: "-40px",
+                flexDirection: "row",
+                gap: "6px",
+                alignItems: "center",
+                height: "40px"
+            });
+            $secondary.find(".tag-text").css({
+                order: 0,
+                textAlign: "left",
+                lineHeight: "normal"
+            });
+            $secondary.find(".secondary-tag-close").css({
+                order: 1,
+                fontSize: "14px",
+                cursor: "pointer",
+                lineHeight: "1",
+                padding: "0"
+            });
+
+        } else if (borders.bottom) {
+            $secondary.css({
+                left: "0px",
+                top: "-40px",
+                flexDirection: "row",
+                gap: "6px",
+                alignItems: "center",
+                height: "40px"
+            });
+            $secondary.find(".tag-text").css({
+                order: 0,
+                textAlign: "left",
+                lineHeight: "normal"
+            });
+            $secondary.find(".secondary-tag-close").css({
+                order: 1,
+                fontSize: "14px",
+                cursor: "pointer",
+                lineHeight: "1",
+                padding: "0"
+            });
+        }
+
+        $popup.append($secondary);
+        saveTagsToStorage();
+    }
+
+    // ========== CONVERT TO TAG WITH NEAREST BORDER DETECTION ==========
+
+    function convertPopupToTag($popup, borders) {
+        $popup.find(".secondary-chat-tag").remove();
+        const userID = $popup.attr("data-uid") || "Unknown";
+        const username = $popup.find(".clsChatUsersId").text().trim() || userID;
+
+        const $tag = createTag(userID, username);
+
+        // First update layout to get correct dimensions
+        updateTagLayout($tag, borders);
+        $("#dChatMainChBxstagpasted").append($tag);
+
+        const tw = $tag.outerWidth();
+        const th = $tag.outerHeight();
+
+        // Find best position using nearest border logic
+        const result = findBestPositionWithNearestBorder($popup, $tag, borders, tw, th);
+
+        // Update layout if border changed
+        if (result.borderChanged) {
+            updateTagLayout($tag, result.borders);
+            // Recalculate dimensions after layout change
+            const newTw = $tag.outerWidth();
+            const newTh = $tag.outerHeight();
+
+            // Ensure position is within bounds
+            if (result.borders.top || result.borders.bottom) {
+                result.position.x = Math.max(0, Math.min(result.position.x, $container.innerWidth() - newTw));
+            } else {
+                result.position.y = Math.max(0, Math.min(result.position.y, $container.innerHeight() - newTh));
+            }
+        }
+
+        // Apply the position
+        applyPosition($tag, result.borders, result.position);
+
+        $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "0.5").css("pointer-events", "none");
+
+        $popup.remove();
+        saveTagsToStorage();
+    }
+
+    function findBestPositionWithNearestBorder($popup, $tag, borders, tw, th) {
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+        const popPos = $popup.position();
+        const TOP_LEFT_MARGIN = 100; // Reserved space on top border
+
+        let posX = clamp(popPos.left, 0, cw - tw);
+        let posY = clamp(popPos.top, 0, ch - th);
+
+        let currentBorders = { ...borders };
+        let occupied = getOccupiedRanges($tag, currentBorders);
+        let position = null;
+        let borderChanged = false;
+
+        if (currentBorders.top || currentBorders.bottom) {
+            // Horizontal border
+            const minX = currentBorders.top ? TOP_LEFT_MARGIN : 0;
+            const maxX = cw - tw;
+
+            // Clamp position to respect reserved space
+            posX = clamp(posX, minX, maxX);
+
+            if (!isPositionFree(posX, posX + tw, occupied)) {
+                posX = findFreeSpace(posX, tw, cw, occupied, minX);
+            }
+
+            if (posX === null || posX + tw > cw) {
+                // Overflow - choose nearest perpendicular border
+                const nextBorder = getNearestPerpendicularBorder(currentBorders, popPos, cw, ch);
+                currentBorders = nextBorder;
+                occupied = getOccupiedRanges($tag, currentBorders);
+                borderChanged = true;
+
+                if (currentBorders.right || currentBorders.left) {
+                    // Now vertical - find free space
+                    posY = findFreeSpace(popPos.top, th, ch, occupied, 0);
+                    position = posY !== null ? { x: 0, y: posY } : { x: 0, y: 0 };
+                } else {
+                    // Still horizontal - find free space respecting margin
+                    const newMinX = currentBorders.top ? TOP_LEFT_MARGIN : 0;
+                    posX = findFreeSpace(newMinX, tw, cw, occupied, newMinX);
+                    position = posX !== null ? { x: posX, y: 0 } : { x: newMinX, y: 0 };
+                }
+            } else {
+                position = { x: posX, y: 0 };
+            }
+        } else {
+            // Vertical border
+            if (!isPositionFree(posY, posY + th, occupied)) {
+                posY = findFreeSpace(posY, th, ch, occupied, 0);
+            }
+
+            if (posY === null || posY + th > ch) {
+                // Overflow - choose nearest perpendicular border
+                const nextBorder = getNearestPerpendicularBorder(currentBorders, popPos, cw, ch);
+                currentBorders = nextBorder;
+                occupied = getOccupiedRanges($tag, currentBorders);
+                borderChanged = true;
+
+                if (currentBorders.top || currentBorders.bottom) {
+                    // Now horizontal - find free space respecting margin
+                    const newMinX = currentBorders.top ? TOP_LEFT_MARGIN : 0;
+                    posX = findFreeSpace(popPos.left, tw, cw, occupied, newMinX);
+                    position = posX !== null ? { x: posX, y: 0 } : { x: newMinX, y: 0 };
+                } else {
+                    // Still vertical - find free space from start
+                    posY = findFreeSpace(0, th, ch, occupied, 0);
+                    position = posY !== null ? { x: 0, y: posY } : { x: 0, y: 0 };
+                }
+            } else {
+                position = { x: 0, y: posY };
+            }
+        }
+
+        return {
+            borders: currentBorders,
+            position: position,
+            borderChanged: borderChanged
+        };
+    }
+
+    function getNearestPerpendicularBorder(currentBorders, popPos, cw, ch) {
+        // If on left/right border, choose between top/bottom based on Y position
+        if (currentBorders.left || currentBorders.right) {
+            const distToTop = popPos.top;
+            const distToBottom = ch - popPos.top;
+
+            if (distToTop < distToBottom) {
+                return { left: false, right: false, top: true, bottom: false };
+            } else {
+                return { left: false, right: false, top: false, bottom: true };
+            }
+        }
+
+        // If on top/bottom border, choose between left/right based on X position
+        if (currentBorders.top || currentBorders.bottom) {
+            const distToLeft = popPos.left;
+            const distToRight = cw - popPos.left;
+
+            if (distToLeft < distToRight) {
+                return { left: true, right: false, top: false, bottom: false };
+            } else {
+                return { left: false, right: true, top: false, bottom: false };
+            }
+        }
+
+        return currentBorders;
+    }
+
+    function getOccupiedRanges($currentTag, borders) {
+        const ranges = [];
+
+        $(".chat-border-tag").not($currentTag).each(function () {
+            const $otherTag = $(this);
+            const pos = $otherTag.position();
+            const w = $otherTag.outerWidth();
+            const h = $otherTag.outerHeight();
+
+            const onSameBorder =
+                (borders.top && $otherTag.css('top') === '0px') ||
+                (borders.bottom && $otherTag.css('bottom') === '0px') ||
+                (borders.left && $otherTag.css('left') === '0px') ||
+                (borders.right && $otherTag.css('right') === '0px');
+
+            if (!onSameBorder) return;
+
+            if (borders.top || borders.bottom) {
+                ranges.push({ start: pos.left - GAP, end: pos.left + w + GAP });
+            } else {
+                ranges.push({ start: pos.top - GAP, end: pos.top + h + GAP });
+            }
+        });
+        return ranges.sort((a, b) => a.start - b.start);
+    }
+
+    function isPositionFree(start, end, ranges) {
+        return ranges.every(r => end <= r.start || start >= r.end);
+    }
+
+    function findFreeSpace(preferred, size, max, ranges, minStart = 0) {
+        // Ensure preferred position respects minimum start
+        preferred = Math.max(preferred, minStart);
+
+        // First check if preferred position works
+        if (preferred >= minStart && preferred + size <= max && isPositionFree(preferred, preferred + size, ranges)) {
+            return preferred;
+        }
+
+        let best = null;
+        let bestDist = Infinity;
+
+        // Try positions after each occupied range
+        ranges.forEach(r => {
+            const pos = Math.max(r.end, minStart);
+            if (pos >= minStart && pos + size <= max && isPositionFree(pos, pos + size, ranges)) {
+                const dist = Math.abs(pos - preferred);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = pos;
+                }
+            }
+        });
+
+        // Try position at minimum start if nothing found
+        if (best === null && minStart + size <= max && isPositionFree(minStart, minStart + size, ranges)) {
+            best = minStart;
+        }
+
+        return best;
+    }
+
+    function applyPosition($tag, borders, pos) {
+        $tag.css({ top: '', bottom: '', left: '', right: '' });
+
+        if (borders.top) { $tag.css({ top: "0px", left: pos.x + 'px' }); $tag.attr('data-border', 'top'); }
+        else if (borders.bottom) { $tag.css({ bottom: "0px", left: pos.x + 'px' }); $tag.attr('data-border', 'bottom'); }
+        else if (borders.left) { $tag.css({ left: "0px", top: pos.y + 'px' }); $tag.attr('data-border', 'left'); }
+        else if (borders.right) { $tag.css({ right: "0px", top: pos.y + 'px' }); $tag.attr('data-border', 'right'); }
+    }
+
+    // ========== TAG CREATION & LAYOUT ==========
+
+    function createTag(userID, username, overrideColor, borders, overrideGrp) {
+
+        const $popup = $(`.clsChatPop[data-uid='${userID}']`);
+
+        // Use override if provided (restored from storage), else read from live popup
+        const grp = overrideGrp !== undefined
+            ? parseInt(overrideGrp)
+            : (parseInt($popup.attr("data-grp")) || 0);
+        const isGroup = grp === 1;
+
+        const tagColor = overrideColor
+            || $popup.attr("data-color")
+            || "#333";
+
+        let borderRadius = "12px";
+
+        if (borders) {
+            if (borders.top) borderRadius = "0 0 12px 12px";
+            if (borders.bottom) borderRadius = "12px 12px 0 0";
+            if (borders.left) borderRadius = "0 12px 12px 0";
+            if (borders.right) borderRadius = "12px 0 0 12px";
+        }
+
+        return $(`
+        <div class="chat-border-tag"
+             data-uid="${userID}"
+             data-username="${username}"
+             data-grp="${grp}"
+             data-type="${isGroup ? 'group' : 'user'}">
+
+            <span class="chat-tag-text">${username}</span>
+            <span class="chat-tag-close">×</span>
+
+        </div>
+    `).css({
+            position: "absolute",
+            padding: "2px 6px",
+
+
+            background: isGroup ? "#ffffff" : tagColor,
+            color: isGroup ? "#000000" : "#ffffff",
+            border: isGroup ? `1px solid ${tagColor}` : "",
+
+            borderTop: isGroup ? `1px solid ${tagColor}` : "none",
+            borderRight: isGroup ? `1px solid ${tagColor}` : "none",
+            borderBottom: isGroup ? `1px solid ${tagColor}` : "none",
+            borderLeft: isGroup ? `1px solid ${tagColor}` : "none",
+
+            borderRadius: borderRadius,
+            fontSize: "11px",
+            display: "flex",
+            cursor: "pointer",
+            zIndex: 999999,
+            gap: "6px",
+            alignItems: "center"
+        }).attr("data-color", tagColor);
+    }
+
+
+
+    function updateTagLayout($tag, borders) {
+
+
+
+        // --- group tag: accent border on the wall-touching side ---
+        const isGroupTag = $tag.attr("data-grp") === "1";
+        const storedColor = $tag.attr("data-color") || "#333";
+        if (isGroupTag) {
+            $tag.css({
+                borderTop: `1px solid ${storedColor}`,
+                borderRight: `1px solid ${storedColor}`,
+                borderBottom: `1px solid ${storedColor}`,
+                borderLeft: `1px solid ${storedColor}`
+            });
+            if (borders.top) $tag.css("borderBottom", `5px solid ${storedColor}`);
+            else if (borders.bottom) $tag.css("borderTop", `5px solid ${storedColor}`);
+            else if (borders.left) $tag.css("borderRight", `5px solid ${storedColor}`);
+            else if (borders.right) $tag.css("borderLeft", `5px solid ${storedColor}`);
+        }
+
+
+
+
+        const text = $tag.attr("data-username") || $tag.attr("data-uid");
+        const isVertical = borders.left || borders.right;
+
+
+
+        // Border radius: round only the corners NOT touching the wall
+        let borderRadius = "12px";
+        if (borders.top) borderRadius = "0 0 12px 12px";   // bottom-left, bottom-right rounded
+        if (borders.bottom) borderRadius = "12px 12px 0 0";   // top-left, top-right rounded
+        if (borders.left) borderRadius = "0 12px 12px 0";   // top-right, bottom-right rounded
+        if (borders.right) borderRadius = "12px 0 0 12px";   // top-left, bottom-left rounded
+
+        $tag.css("border-radius", borderRadius);
+
+        if (isVertical) {
+            $tag.find(".chat-tag-text").html(text.split("").join("<br>"));
+            $tag.css({ flexDirection: "column", gap: "2px", alignItems: "flex-start" });
+
+            if (borders.left) {
+
+                $tag.css({ flexDirection: "row", gap: "4px", alignItems: "flex-start" });
+                $tag.find(".chat-tag-text").css({
+                    order: 0,
+                    textAlign: "left",
+                    lineHeight: "12px",
+                    marginTop: "0px"
+                });
+                $tag.find(".chat-tag-close").css({
+                    order: 1,
+                    marginBottom: "0px",
+                    marginTop: "-8px",
+                    fontSize: "22px"
+                });
+            } else if (borders.right) {
+
+                $tag.css({ flexDirection: "row", gap: "4px", alignItems: "flex-start" });
+                $tag.find(".chat-tag-close").css({
+                    order: 0,
+                    marginBottom: "0px",
+                    marginTop: "-10px",
+                    fontSize: "22px"
+                });
+                $tag.find(".chat-tag-text").css({
+                    order: 1,
+                    textAlign: "right",
+                    lineHeight: "12px",
+                    marginTop: "0px"
+                });
+            }
+        } else {
+            $tag.find(".chat-tag-text").html(text);
+            $tag.css({ flexDirection: "row", gap: "6px", alignItems: "center" });
+            $tag.find(".chat-tag-close").css({ order: 1, marginBottom: "0px", fontSize: "22px", marginTop: "-10px", });
+            $tag.find(".chat-tag-text").css({ order: 0, textAlign: "left", lineHeight: "normal" });
+        }
+    }
+
+    // ========== STORAGE ==========
+
+    function saveTagsToStorage() {
+        const tags = [];
+
+        $(".chat-border-tag").each(function () {
+            const $tag = $(this);
+            const css = {
+                top: $tag.css('top'),
+                bottom: $tag.css('bottom'),
+                left: $tag.css('left'),
+                right: $tag.css('right')
+            };
+            tags.push({
+                userID: $tag.attr("data-uid"),
+                username: $tag.attr("data-username"),
+                color: $tag.css("background") !== "rgba(0, 0, 0, 0)"
+                    ? $tag.attr("data-color") || "#333"
+                    : "#333",
+                grp: $tag.attr("data-grp") || "0",
+                position: css,
+                isPromoted: false
+            });
+        });
+
+        $(".secondary-chat-tag[data-is-temporary='true']").each(function () {
+            const $popup = $(this).closest(".clsChatPop");
+            const userID = $popup.attr("data-uid") || "Unknown";
+            const username = $(this).find(".tag-text").text() || userID;
+            const color = $popup.attr("data-color") || "#333";
+            const grp = $popup.attr("data-grp") || "0";
+            tags.push({
+                userID,
+                username,
+                color: color,
+                grp: grp,
+                position: { top: "0px", bottom: "", left: "0px", right: "" },
+                isPromoted: true
+            });
+        });
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tags));
+    }
+
+    function restoreTagsFromStorage() {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+
+        const promotedUserIDs = [];
+
+        JSON.parse(saved).forEach(data => {
+            if ($(`.chat-border-tag[data-uid="${data.userID}"]`).length) return;
+
+            const $tag = createTag(
+                data.userID,
+                data.username,
+                data.color || "#333",
+                null,
+                data.grp ?? "0"
+            );
+            // ← REMOVE the second "const $tag = createTag(...)" line that was here
+
+            const borders = {
+                left: data.position.left === "0px",
+                right: data.position.right === "0px",  // was "3px" — fix this too
+                top: data.position.top === "0px",
+                bottom: data.position.bottom === "0px"
+            };
+
+            updateTagLayout($tag, borders);
+            $("#dChatMainChBxstagpasted").append($tag);
+
+            if (data.isPromoted) {
+                promotedUserIDs.push(data.userID);
+            }
+        });
+
+        // After restoreTagsFromStorage creates each tag, dim the matching user list item
+        $(".chat-border-tag").each(function () {
+            const userID = $(this).attr("data-uid");
+            $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "0.5").css("pointer-events", "none");
+        });
+
+
+        if (promotedUserIDs.length > 0) {
+            // Store them ,after that  saveTagsToStorage keeps color/grp correct
+            localStorage.setItem("chatBorderTagsPromoted", JSON.stringify(promotedUserIDs));
+
+            // wait until each popup appears, then immediately destroy it
+            promotedUserIDs.forEach(function (userID) {
+                const intervalID = setInterval(function () {
+                    const $pop = $(`.clsChatPop[data-uid="${userID}"]`);
+                    if ($pop.length) {
+                        $pop.remove();
+                        $(`#dChatUsersList [data-id='${userID}']`).css("opacity", "1");
+                        clearInterval(intervalID);
+                    }
+                }, 100);
+
+                setTimeout(function () {
+                    clearInterval(intervalID);
+                }, 10000);
+            });
+        }
+
+        sortAndRearrangeTagsClockwise();
+    }
+
+
+
+    /*corrected clockwise below 2026/01/19*/
+
+    function sortAndRearrangeTagsClockwise() {
+        const cw = $container.innerWidth();
+        const ch = $container.innerHeight();
+        const toRemove = [];
+        const GROUP_PERSONAL_GAP = 40;
+
+        $(".secondary-chat-tag").each(function () {
+            const $popup = $(this).closest(".clsChatPop");
+            const userID = $popup.attr("data-uid") || "Unknown";
+            const username = $(this).find(".tag-text").text() || userID;
+
+            if ($(`.chat-border-tag[data-uid="${userID}"]`).length) {
+                toRemove.push(userID);
+                return;
+            }
+
+            const $tag = createTag(userID, username);
+            $("#dChatMainChBxstagpasted").append($tag);
+            toRemove.push(userID);
+        });
+
+        const $tags = $(".chat-border-tag").detach();
+        if ($tags.length === 0) return;
+
+        const groupTags = [];
+        const personalTags = [];
+
+        $tags.each(function () {
+            const $tag = $(this);
+            const userID = $tag.attr("data-uid");
+
+            // Use the saved data-grp attribute on the tag itself — reliable after reload
+            const isGroup = $tag.attr("data-grp") === "1";
+
+            if (isGroup) {
+                groupTags.push(this);
+            } else {
+                personalTags.push(this);
+            }
+        });
+
+        const sortedGroups = groupTags.sort((a, b) => {
+            return ($(a).attr("data-username") || "").localeCompare($(b).attr("data-username") || "");
+        });
+
+        const sortedPersonal = personalTags.sort((a, b) => {
+            return ($(a).attr("data-username") || "").localeCompare($(b).attr("data-username") || "");
+        });
+
+        let groupIndex = 0;
+        let personalIndex = 0;
+
+        // Top border: left to right (starting from left with offset 100)
+        const topResult = placeTagsWithGap(sortedPersonal, 0, sortedGroups, 0, cw, { top: "0px" }, true, 40, GROUP_PERSONAL_GAP, false);
+        personalIndex = topResult.personalEnd;
+        groupIndex = topResult.groupEnd;
+
+        // Right border: top to bottom (starting from top with offset 50)
+        const rightResult = placeTagsWithGap(sortedPersonal, personalIndex, sortedGroups, groupIndex, ch, { right: "0px" }, false, 50, GROUP_PERSONAL_GAP, false);
+        personalIndex = rightResult.personalEnd;
+        groupIndex = rightResult.groupEnd;
+
+        // Bottom border: RIGHT to LEFT (starting from right side)
+        const bottomResult = placeTagsWithGap(sortedPersonal, personalIndex, sortedGroups, groupIndex, cw, { bottom: "0px" }, true, 4, GROUP_PERSONAL_GAP, true);
+        personalIndex = bottomResult.personalEnd;
+        groupIndex = bottomResult.groupEnd;
+
+        // Left border: BOTTOM to TOP (starting from bottom)
+        placeTagsWithGap(sortedPersonal, personalIndex, sortedGroups, groupIndex, ch, { left: "0px" }, false, 4, GROUP_PERSONAL_GAP, true);
+
+        toRemove.forEach(id => $(`.clsChatPop[data-uid="${id}"]`).remove());
+        saveTagsToStorage();
+
+        /*alert("clicked");*/
+    }
+
+
+
+
+
+
+    // Updated function with reverse parameter
+    function placeTagsWithGap(personalTags, personalStart, groupTags, groupStart, maxSize, border, isHorizontal, offset, gap, reverse = false) {
+        let pos = reverse ? maxSize - offset : offset;
+        const borderKey = Object.keys(border)[0];
+        const isTop = borderKey === "top";
+        const isRight = borderKey === "right";
+        const isBottom = borderKey === "bottom";
+        const isLeft = borderKey === "left";
+
+        let groupEnd = groupStart;
+        let personalEnd = personalStart;
+
+        // Place personal tags first
+        for (let i = personalStart; i < personalTags.length; i++) {
+            const $tag = $(personalTags[i]);
+            $tag.css({ top: "", bottom: "", left: "", right: "" });
+            updateTagLayout($tag, { left: isLeft, right: isRight, top: isTop, bottom: isBottom });
+            $("#dChatMainChBxstagpasted").append($tag);
+
+            const size = (isHorizontal ? $tag.outerWidth() : $tag.outerHeight()) + (isTop ? 5 : 2);
+
+            if (reverse) {
+                pos -= size;
+                if (pos <= offset) {
+                    personalEnd = i;
+                    return { groupEnd, personalEnd };
+                }
+            } else {
+                if (pos + size >= maxSize - offset) {
+                    personalEnd = i;
+                    return { groupEnd, personalEnd };
+                }
+            }
+
+            $tag.css(border);
+            $tag.css(isHorizontal ? { left: `${pos}px` } : { top: `${pos}px` });
+
+            if (!reverse) pos += size;
+            personalEnd = i + 1;
+        }
+
+        // Add gap between personal and group tags
+        if (personalEnd > personalStart && groupStart < groupTags.length) {
+            if (reverse) {
+                pos -= gap;
+            } else {
+                pos += gap;
+            }
+        }
+
+        // Place group tags
+        for (let i = groupStart; i < groupTags.length; i++) {
+            const $tag = $(groupTags[i]);
+            $tag.css({ top: "", bottom: "", left: "", right: "" });
+            updateTagLayout($tag, { left: isLeft, right: isRight, top: isTop, bottom: isBottom });
+            $("#dChatMainChBxstagpasted").append($tag);
+
+            const size = (isHorizontal ? $tag.outerWidth() : $tag.outerHeight()) + (isTop ? 5 : 2);
+
+            if (reverse) {
+                pos -= size;
+                if (pos <= offset) {
+                    groupEnd = i;
+                    return { groupEnd, personalEnd };
+                }
+            } else {
+                if (pos + size >= maxSize - offset) {
+                    groupEnd = i;
+                    return { groupEnd, personalEnd };
+                }
+            }
+
+            $tag.css(border);
+            $tag.css(isHorizontal ? { left: `${pos}px` } : { top: `${pos}px` });
+
+            if (!reverse) pos += size;
+            groupEnd = i + 1;
+        }
+
+        return { groupEnd, personalEnd };
+    }
+
+
+    function getBorderPriority($tag) {
+        if ($tag.css("top") === "0px") return 1;
+        if ($tag.css("right") === "0px") return 2;
+        if ($tag.css("bottom") === "0px") return 3;
+        if ($tag.css("left") === "0px") return 4;
+        return 5;
+    }
+
+    function placeTags(tags, start, maxSize, border, isHorizontal, offset) {
+        let pos = offset;
+        const borderKey = Object.keys(border)[0];
+        const isTop = borderKey === "top";
+        const isRight = borderKey === "right";
+        const isBottom = borderKey === "bottom";
+        const isLeft = borderKey === "left";
+
+        for (let i = start; i < tags.length; i++) {
+            const $tag = $(tags[i]);
+            $tag.css({ top: "", bottom: "", left: "", right: "" });
+            updateTagLayout($tag, { left: isLeft, right: isRight, top: isTop, bottom: isBottom });
+            $("#dChatMainChBxstagpasted").append($tag);
+
+            const size = (isHorizontal ? $tag.outerWidth() : $tag.outerHeight()) + (isTop ? 5 : 2);
+
+            if (isHorizontal && pos + size >= maxSize - 4) return i;
+            if (!isHorizontal && pos + size >= maxSize - 4) return i;
+
+            $tag.css(border);
+            $tag.css(isHorizontal ? { left: `${pos}px` } : { top: `${pos}px` });
+            pos += size;
+        }
+        return tags.length;
+    }
+
+
+
+
+    // ========== AUTO SORT ==========
+
+    setTimeout(sortAndRearrangeTagsClockwise, 600);
+    setInterval(sortAndRearrangeTagsClockwise, 180000);
+
+    document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) sortAndRearrangeTagsClockwise();
+    });
+
+
+
+    //commented out due to a bug
+
+    //const observer = new MutationObserver(() => {
+    //    if ($("#dChatMain").is(":visible")) {
+    //        setTimeout(() => {
+    //            sortAndRearrangeTagsClockwise();
+    //            saveTagsToStorage();
+    //        }, 50);
+    //    }
+    //});
+    //observer.observe(document.getElementById("dChatMain"), {
+    //    attributes: true,
+    //    attributeFilter: ["style", "class"]
+    //});
+
+
+    let wasChatVisible = false;
+    const observer = new MutationObserver(() => {
+        const isNowVisible = $("#dChatMain").is(":visible");
+        if (isNowVisible && !wasChatVisible) {  
+            setTimeout(() => {
+                sortAndRearrangeTagsClockwise();
+                saveTagsToStorage();
+            }, 50);
+        }
+        wasChatVisible = isNowVisible;
+    });
+    observer.observe(document.getElementById("dChatMain"), {
+        attributes: true,
+        attributeFilter: ["style", "class"]
+    });
+
+
+
+    // ========== HELPERS ==========
+
+    function clamp(val, min, max) {
+        return Math.min(Math.max(val, min), max);
+    }
+
+    function reopenChatPopup(userID, grp) {
+        grp = grp || "0";
+
+        const $user = $(`#dChatUsersListUsers .clsChatUsersList[data-id='${userID}'][data-grp='${grp}']`);
+        if ($user.length) {
+            $user.trigger("click");
+        } else {
+            console.warn("User/group not found to reopen chat:", userID, "grp:", grp);
+        }
+    }
+});
+
+
+// ============================================================
+// CHAT LANGUAGE SETTINGS  (keyed by userId)
+// ============================================================
+const CHAT_LANG_KEY = "chatLangSettings";
+
+const chatLangSettings = (function () {
+    try {
+        return JSON.parse(localStorage.getItem(CHAT_LANG_KEY)) || {};
+    } catch {
+        return {};
+    }
+})();
+
+function saveChatLangSettings() {
+    try {
+        localStorage.setItem(CHAT_LANG_KEY, JSON.stringify(chatLangSettings));
+    } catch (err) {
+        console.warn("[Chat] Could not save lang settings:", err);
+    }
+}
+// { "42": { receive: "si", deliver: "en" }, ... }
+
+// ============================================================
+// CORE TRANSLATE HELPER
+// ============================================================
+async function translateText(text, targetLang) {
+    if (!text || !targetLang || targetLang === "en") return text;
+
+    const clean = text.replace(/<[^>]*>/g, "").trim();
+    if (!clean) return text;
+
+    try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(clean)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        return data?.[0]?.[0]?.[0] || text;
+    } catch (err) {
+        console.error("translateText error:", err);
+        return text;          // fall back to original
+    }
+}
+
+// ============================================================
+// SAVE LANGUAGE PREFS FROM MODAL
+// ============================================================
+function updateLang(userId) {
+    const $menu = $(`.chat-popup-menu[data-uid='${userId}']`);
+    const selects = $menu.find(".cpm-select");
+
+    const receiveLang = $(selects[0]).val();
+    const deliverLang = $(selects[1]).val();
+
+    chatLangSettings[userId] = {
+        receive: receiveLang,
+        deliver: deliverLang
+    };
+
+    saveChatLangSettings();
+    console.log(`[Chat] Lang saved for ${userId}:`, chatLangSettings[userId]);
+    closeMenu();
+}
+
+// ============================================================
+// HELPER — friendly label for language code
+// ============================================================
+function getLangLabel(code) {
+    const map = { en: "English", si: "Sinhala", ta: "Tamil" };
+    return map[code] || "English";
+}

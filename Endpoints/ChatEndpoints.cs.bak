@@ -1,0 +1,80 @@
+using LocalPrivateAIChat.Entities;
+using LocalPrivateAIChat.Services;
+
+namespace LocalPrivateAIChat.Endpoints;
+
+public static class ChatEndpoints
+{
+    public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/chat/session",
+        async (ChatSession session, ChatRepository repository) =>
+        {
+            if (string.IsNullOrWhiteSpace(session.Id))
+                session.Id = Guid.NewGuid().ToString();
+
+            session.CreatedAt = DateTime.UtcNow;
+            session.UpdatedAt = DateTime.UtcNow;
+
+            await repository.CreateSession(session);
+
+            return Results.Ok(session);
+        });
+
+        app.MapGet("/api/chat/sessions",
+        async (ChatRepository repository) =>
+        {
+            var sessions = await repository.GetSessions();
+
+            return Results.Ok(sessions);
+        });
+
+        app.MapPut("/api/chat/session/{id}",
+        async (
+            string id,
+            ChatSession session,
+            ChatRepository repository) =>
+        {
+            await repository.RenameSession(id, session.Title);
+
+            return Results.Ok();
+        });
+
+        app.MapDelete("/api/chat/session/{id}",
+        async (
+            string id,
+            ChatRepository repository) =>
+        {
+            await repository.DeleteSession(id);
+
+            return Results.Ok();
+        });
+
+        app.MapPost("/api/chat/message",
+        async (
+            ChatHistoryMessage message,
+            ChatRepository repository) =>
+        {
+            if (string.IsNullOrWhiteSpace(message.Id))
+                message.Id = Guid.NewGuid().ToString();
+
+            message.CreatedAt = DateTime.UtcNow;
+
+            await repository.AddMessage(message);
+
+            return Results.Ok(message);
+        });
+
+        app.MapGet("/api/chat/session/{id}/messages",
+        async (
+            string id,
+            ChatRepository repository) =>
+        {
+            var messages = await repository.GetMessages(id);
+
+            return Results.Ok(messages);
+        });
+
+        return app;
+    }
+}

@@ -1,0 +1,946 @@
+/* ============================================================
+   Data Bank / File Repository UI Module
+   Backed by SQLite via REST API
+   ============================================================ */
+
+"use strict";
+
+// ──────────────────────────────────────────────────────────────
+// State
+// ──────────────────────────────────────────────────────────────
+let fileRepoData = [];          // flat list from server (DataBankItem[])
+let expandedState = {};         // { [id]: boolean }  – persists across re-renders
+
+let fileRepoCurrentParent = null;
+let fileRepoEditMode = false;
+let fileRepoEditItemId = null;
+let fileRepoSelectedFile = null;   // the actual File object from <input type="file">
+let fileRepoListenersInitialized = false;
+
+// ──────────────────────────────────────────────────────────────
+// Helpers
+// ──────────────────────────────────────────────────────────────
+function formatFileSize(bytes) {
+    if (bytes === undefined || bytes === null || bytes === '') return '0 B';
+    const b = parseInt(bytes, 10);
+    if (isNaN(b) || b === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(b) / Math.log(k));
+    return parseFloat((b / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function showDataBankNotification(message, isError = false) {
+    const toast = document.createElement("div");
+    toast.className = `fileRepo-toast ${isError ? 'fileRepo-toast-error' : 'fileRepo-toast-success'}`;
+
+    const iconName = isError ? 'close' : 'check';
+    const iconBg = isError ? '#e5484d' : '#10b981';
+    const barBg = isError ? '#e5484d' : '#10b981';
+
+    toast.innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;">
+            <div style="width:30px;height:30px;border-radius:50%;background-color:${iconBg};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i class="material-icons" style="font-size:18px;color:#ffffff;">${iconName}</i>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
+                <span style="color:#1e293b;font-size:14px;font-weight:500;line-height:1.4;">${message}</span>
+                <div style="width:100%;height:3px;background-color:#e2e8f0;border-radius:2px;overflow:hidden;">
+                    <div class="fileRepo-toast-bar" style="width:100%;height:100%;background-color:${barBg};transition:width 3s linear;"></div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(toast);
+
+    setTimeout(() => {
+        toast.classList.add("fileRepo-toast-show");
+        const bar = toast.querySelector(".fileRepo-toast-bar");
+        if (bar) bar.style.width = "0%";
+    }, 20);
+
+    setTimeout(() => {
+        toast.classList.remove("fileRepo-toast-show");
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+function getLevelColor(level) {
+    const colors = { 0: '#475569', 1: '#b517e0', 2: '#05bc57', 3: '#0653d5', 4: '#2196f3' };
+    return colors[Math.min(level || 0, 4)] || '#475569';
+}
+
+function fileRepoGetBoxIcon(type, displayLevel) {
+    const isFolder = type === 'Folder';
+    const colors = {
+        0: { bg: '#e2e8f0', icon: '#475569' },
+        1: { bg: '#f3e8ff', icon: '#b517e0' },
+        2: { bg: '#dcfce7', icon: '#05bc57' },
+        3: { bg: '#dbeafe', icon: '#0653d5' },
+        4: { bg: '#e0f2fe', icon: '#2196f3' }
+    };
+    const c = colors[Math.min(displayLevel || 0, 4)] || colors[0];
+    const iconName = isFolder ? 'folder_open' : 'description';
+
+    return `<div style="width:28px;height:28px;border-radius:6px;background-color:${c.bg};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:8px;">
+        <i class="material-icons" style="font-size:17px;color:${c.icon};">${iconName}</i>
+    </div>`;
+}
+
+// ──────────────────────────────────────────────────────────────
+// Build tree from flat list & calculate folder sizes recursively
+// ──────────────────────────────────────────────────────────────
+function buildTree(items) {
+    const map = {};
+    items.forEach(item => {
+        if (expandedState[item.id] === undefined) {
+            expandedState[item.id] = true;
+        }
+        map[item.id] = {
+            ...item,
+            id: item.id,
+            name: item.name,
+            type: item.type,
+            parentId: item.parentId,
+            path: item.path || '',
+            fileExtension: item.fileExtension || '',
+            fileSize: item.fileSize || '',
+            myRef: item.myRef || '',
+            attachedBy: item.attachedBy || '',
+            isSession: (item.isSession === true || item.isSession === 1 || item.isSession === 'true' || item.isSession === '1'),
+            attachedOn: item.attachedOn || '',
+            children: [],
+            expanded: expandedState[item.id],
+            level: 0,
+            parentLevel: 0,
+            calculatedSize: 0
+        };
+    });
+
+    const roots = [];
+    Object.values(map).forEach(node => {
+        if (!node.parentId || !map[node.parentId]) {
+            roots.push(node);
+        } else {
+            map[node.parentId].children.push(node);
+        }
+    });
+
+    function assignTreeInfo(node, lvl, parentLvl) {
+        node.level = lvl;
+        node.parentLevel = parentLvl;
+        node.children.forEach(c => assignTreeInfo(c, lvl + 1, lvl));
+    }
+    roots.forEach(r => assignTreeInfo(r, 0, 0));
+
+    // Recursively sum file sizes for folders
+    function calculateSize(node) {
+        if (node.type !== 'Folder') {
+            const sz = parseInt(node.fileSize, 10);
+            node.calculatedSize = isNaN(sz) ? 0 : sz;
+            return node.calculatedSize;
+        }
+        let total = 0;
+        node.children.forEach(child => {
+            total += calculateSize(child);
+        });
+        node.calculatedSize = total;
+        return total;
+    }
+    roots.forEach(r => calculateSize(r));
+
+    return roots;
+}
+
+// ──────────────────────────────────────────────────────────────
+// Load from server
+// ──────────────────────────────────────────────────────────────
+async function fileRepoLoadFromServer() {
+    try {
+        const res = await fetch('/api/databank/items');
+        if (!res.ok) throw new Error('Failed to load data bank items');
+        fileRepoData = await res.json();
+    } catch (e) {
+        console.error(e);
+        showDataBankNotification('Could not load DataBank data.', true);
+        fileRepoData = [];
+    }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Render
+// ──────────────────────────────────────────────────────────────
+function fileRepoRenderTable() {
+    const tbody = document.getElementById('fileRepoTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const tree = buildTree(fileRepoData);
+
+    function renderNode(node, visible) {
+        const isFolder = node.type === 'Folder';
+        const indentClass = `fileRepo-indent${Math.min(node.level, 4)}`;
+
+        // Folders use their own level color; Files inherit their parent folder's level color
+        const colorLevel = isFolder ? node.level : node.parentLevel;
+        const itemColor = getLevelColor(colorLevel);
+        const isRoot = (node.parentId === 0 && node.name === 'Root');
+        const isExpanded = expandedState[node.id] !== false;
+        const canRestore = !isFolder && (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1');
+
+        const row = document.createElement('tr');
+        row.id = `fileRepoRow-${node.id}`;
+        row.className = node.level > 0 ? 'fileRepo-nestedRow' : '';
+        if (visible) row.classList.add('fileRepo-visible');
+
+        // Chevron icon for folders
+        const chevron = isFolder
+            ? `<span class="fileRepo-expandIcon" onclick="fileRepoToggleExpand(${node.id})" style="cursor:pointer;">
+                   <i class="material-icons" style="font-size:18px;color:${getLevelColor(node.level)};">
+                       ${isExpanded ? 'keyboard_arrow_down' : 'chevron_right'}
+                   </i>
+               </span>`
+            : `<span style="width:18px;display:inline-block;"></span>`;
+
+        row.innerHTML = `
+            <td>
+                <div class="fileRepo-titleCell ${indentClass}">
+                    ${chevron}
+                    ${fileRepoGetBoxIcon(node.type, colorLevel)}
+                    <span style="font-weight:500;color:#1e293b;">${node.name || ''}</span>
+                </div>
+            </td>
+            <td><span style="font-weight:600;color:${itemColor};">${node.type || ''}</span></td>
+            <td><span style="font-weight:600;color:${itemColor};">${formatFileSize(node.calculatedSize)}</span></td>
+            <td><span style="color:#475569;">${node.myRef || ''}</span></td>
+            <td><span style="color:#475569;">${node.attachedBy || ''}</span></td>
+            <td><span style="color:#475569;">${node.attachedOn || ''}</span></td>
+            <td>
+                <div class="fileRepo-actions">
+                    ${isFolder
+                ? `<button class="fileRepo-actionBtn" onclick="fileRepoOpenAddModal(${node.id})" title="Add item">
+                               <i class="material-icons" style="color:${getLevelColor(node.level)};font-size:19px;">add_circle</i>
+                           </button>`
+                : `<div style="width:26px;display:inline-block;"></div>`}
+                   <button class="fileRepo-actionBtn" title="Restore to sessions"
+    style="${!canRestore ? 'opacity:0.3;pointer-events:none;' : ''}"
+    onclick="fileRepoRestoreItemPrompt(${node.id})">
+    <img src="/images/RestoreToSession.png" alt="Restore" style="width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;object-fit:contain;vertical-align:middle;display:inline-block;" />
+</button>
+                    <button class="fileRepo-actionBtn" title="Download"
+                        style="${isFolder ? 'opacity:0.3;pointer-events:none;' : ''}"
+                        onclick="downloadDataBankFile(${node.id})">
+                        <i class="material-icons" style="color:#1e293b;font-size:18px;">file_download</i>
+                    </button>
+                    <button class="fileRepo-actionBtn" title="Edit"
+                        style="${isRoot ? 'opacity:0.3;pointer-events:none;' : ''}"
+                        onclick="fileRepoOpenEditModal(${node.id})">
+                        <i class="material-icons" style="color:#1e293b;font-size:18px;">edit</i>
+                    </button>
+                    <button class="fileRepo-actionBtn" title="Delete"
+                        style="${isRoot ? 'opacity:0.3;pointer-events:none;' : ''}"
+                        onclick="fileRepoDeleteItem(${node.id})">
+                        <span class="material-symbols-outlined" style="color:#f43f5e;font-size:18px;vertical-align:middle;display:inline-block;">delete</span>
+                    </button>
+                </div>
+            </td>`;
+
+        tbody.appendChild(row);
+
+        // Recurse into children only if folder is expanded
+        if (isFolder && isExpanded && node.children.length > 0) {
+            node.children.forEach(child => renderNode(child, visible));
+        }
+    }
+
+    tree.forEach(root => renderNode(root, true));
+}
+
+// ──────────────────────────────────────────────────────────────
+// Expand / Collapse – toggle expandedState then re-render
+// ──────────────────────────────────────────────────────────────
+function fileRepoToggleExpand(id) {
+    const item = fileRepoData.find(f => f.id === id);
+    if (!item || item.type !== 'Folder') return;
+    expandedState[id] = expandedState[id] === false ? true : false;
+    fileRepoRenderTable();
+}
+
+// ──────────────────────────────────────────────────────────────
+// Helper – get level of a node by its id
+// ──────────────────────────────────────────────────────────────
+function getNodeLevel(id) {
+    if (!id) return 0;
+    const tree = buildTree(fileRepoData);
+    let level = -1;
+    function search(node, lvl) {
+        if (node.id === id) { level = lvl; return; }
+        node.children.forEach(c => search(c, lvl + 1));
+    }
+    tree.forEach(r => search(r, 0));
+    return level;
+}
+
+// ──────────────────────────────────────────────────────────────
+// Add Modal
+// ──────────────────────────────────────────────────────────────
+function fileRepoOpenAddModal(parentId = null) {
+    fileRepoEditMode = false;
+    fileRepoEditItemId = null;
+    fileRepoCurrentParent = parentId;
+    fileRepoSelectedFile = null;
+
+    const modal = document.getElementById('fileRepoAddModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+
+    const nameInput = document.getElementById('fileRepoItemName');
+    if (nameInput) nameInput.value = '';
+
+    const refInput = document.getElementById('fileRepoMyRef');
+    if (refInput) refInput.value = '';
+
+    const itemTypeSelect = document.getElementById('fileRepoItemType');
+    if (itemTypeSelect) {
+        itemTypeSelect.value = 'folder';
+        itemTypeSelect.disabled = false;
+    }
+
+    const fileTypeSelect = document.getElementById('fileRepoFileType');
+    if (fileTypeSelect) fileTypeSelect.value = 'MD';
+
+    const fileTypeGroup = document.getElementById('fileRepoFileTypeGroup');
+    if (fileTypeGroup) fileTypeGroup.style.display = 'none';
+
+    const fileSelectionGroup = document.getElementById('fileRepoFileSelectionGroup');
+    if (fileSelectionGroup) fileSelectionGroup.style.display = 'none';
+
+    const fileNameLabel = document.getElementById('FileRepo_UploadedFileName');
+    if (fileNameLabel) fileNameLabel.textContent = 'No file chosen';
+
+    // If parent is at level 3 or deeper → force file only
+    const parentLevel = getNodeLevel(parentId);
+    if (parentLevel >= 3) {
+        if (itemTypeSelect) {
+            itemTypeSelect.value = 'file';
+            itemTypeSelect.disabled = true;
+        }
+        if (fileTypeGroup) fileTypeGroup.style.display = 'block';
+        if (fileSelectionGroup) fileSelectionGroup.style.display = 'block';
+    }
+
+    const modalTitle = document.getElementById('fileRepoModalTitle');
+    if (modalTitle) modalTitle.textContent = 'Add to Data Bank';
+
+    const submitBtn = document.getElementById('fileRepoSubmitBtn');
+    if (submitBtn) submitBtn.textContent = 'Upload';
+}
+
+// ──────────────────────────────────────────────────────────────
+// Edit Modal
+// ──────────────────────────────────────────────────────────────
+function fileRepoOpenEditModal(itemId) {
+    const item = fileRepoData.find(f => f.id === itemId);
+    if (!item) { showDataBankNotification("Item not found.", true); return; }
+
+    fileRepoEditMode = true;
+    fileRepoEditItemId = itemId;
+
+    const modal = document.getElementById('fileRepoAddModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+
+    const nameInput = document.getElementById('fileRepoItemName');
+    if (nameInput) nameInput.value = item.name || '';
+
+    const refInput = document.getElementById('fileRepoMyRef');
+    if (refInput) refInput.value = item.myRef || '';
+
+    const itemTypeSelect = document.getElementById('fileRepoItemType');
+    if (itemTypeSelect) {
+        itemTypeSelect.value = item.type === 'Folder' ? 'folder' : 'file';
+        itemTypeSelect.disabled = true;
+    }
+
+    const fileTypeGroup = document.getElementById('fileRepoFileTypeGroup');
+    if (fileTypeGroup) fileTypeGroup.style.display = 'none';
+
+    const fileSelectionGroup = document.getElementById('fileRepoFileSelectionGroup');
+    if (fileSelectionGroup) fileSelectionGroup.style.display = 'none';
+
+    const modalTitle = document.getElementById('fileRepoModalTitle');
+    if (modalTitle) modalTitle.textContent = 'Update Item';
+
+    const submitBtn = document.getElementById('fileRepoSubmitBtn');
+    if (submitBtn) submitBtn.textContent = 'Update';
+}
+
+// ──────────────────────────────────────────────────────────────
+// Close Modal
+// ──────────────────────────────────────────────────────────────
+function fileRepoCloseModal() {
+    const modal = document.getElementById('fileRepoAddModal');
+    if (modal) modal.classList.add('hidden');
+    fileRepoCurrentParent = null;
+    fileRepoEditMode = false;
+    fileRepoEditItemId = null;
+    fileRepoSelectedFile = null;
+}
+
+// ──────────────────────────────────────────────────────────────
+// Delete (confirm modal)
+// ──────────────────────────────────────────────────────────────
+function fileRepoDeleteItem(id) {
+    const modal = document.getElementById('mdConfDelFileRepo');
+    if (modal) {
+        modal.dataset.deleteId = id;
+        modal.classList.remove('hidden');
+    }
+}
+
+async function fileRepoDeleteItemConf() {
+    const modal = document.getElementById('mdConfDelFileRepo');
+    if (!modal) return;
+    const id = parseInt(modal.dataset.deleteId);
+    modal.classList.add('hidden');
+
+    try {
+        const res = await fetch(`/api/databank/items/${id}`, { method: 'DELETE' });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showDataBankNotification(err.error || 'Delete failed.', true);
+            return;
+        }
+        delete expandedState[id];
+        await fileRepoLoadFromServer();
+        fileRepoRenderTable();
+        showDataBankNotification('Item deleted successfully.');
+    } catch (e) {
+        showDataBankNotification('Network error during delete.', true);
+    }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Submit Item 
+// ──────────────────────────────────────────────────────────────
+async function fileRepoSubmitItem({
+    operation,
+    itemType,
+    itemId = null,
+    itemName,
+    myRef = '',
+    parentId = null,
+    file = null,
+}) {
+    // Validation 01
+    if (!itemName?.trim()) {
+        return { success: false, code: 'Er01', message: 'Item name is required.' };
+    }
+
+    // EDIT PART
+    if (operation === 'edit') {
+        try {
+            const item = fileRepoData.find(f => f.id === itemId);
+            const res = await fetch(`/api/databank/items/${itemId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: itemId,
+                    name: itemName.trim(),
+                    myRef: myRef.trim(),
+                    attachedBy: item ? item.attachedBy : ''
+                })
+            });
+            if (!res.ok) return { success: false, code: 'Er02', message: 'Failed to update item.' };
+            await fileRepoLoadFromServer();
+            return { success: true, code: 'OK01', message: 'Item updated successfully.', itemId };
+        } catch (error) {
+            return { success: false, code: 'Er03', message: error.message || 'Update failed.' };
+        }
+    }
+
+    // ADD FOLDER
+    if (operation === 'add' && itemType === 'folder') {
+        if (!parentId) {
+            return { success: false, code: 'Er04', message: 'Parent folder is required.' };
+        }
+        try {
+            const res = await fetch('/api/databank/items', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: itemName.trim(), parentId, myRef: myRef.trim(), type: 'Folder' })
+            });
+            if (!res.ok) return { success: false, code: 'Er05', message: 'Failed to create folder.' };
+            const data = await res.json();
+            return { success: true, code: 'OK02', message: 'Folder created successfully.', itemId: data.id };
+        } catch (error) {
+            return { success: false, code: 'Er06', message: error.message || 'Folder creation failed.' };
+        }
+    }
+
+    // ADD FILE
+    if (operation === 'add' && itemType === 'file') {
+        if (!file) {
+            return { success: false, code: 'Er07', message: 'File is required.' };
+        }
+        if (!parentId) {
+            return { success: false, code: 'Er04', message: 'Parent folder is required.' };
+        }
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('parentId', parentId);
+        fd.append('name', itemName.trim());
+        fd.append('myRef', myRef.trim());
+        try {
+            const res = await fetch('/api/databank/upload', { method: 'POST', body: fd });
+            if (!res.ok) return { success: false, code: 'Er08', message: 'File upload failed.' };
+            const data = await res.json();
+            return { success: true, code: 'OK03', message: 'File uploaded successfully.', itemId: data.id };
+        } catch (error) {
+            return { success: false, code: 'Er09', message: error.message || 'File upload failed.' };
+        }
+    }
+
+    return { success: false, code: 'Er99', message: 'Invalid operation.' };
+}
+
+// ─────────────
+// Submit Modal
+// ─────────────
+async function fileRepoSubmitModal({
+    operation = fileRepoEditMode ? 'edit' : 'add',
+    itemType = document.getElementById('fileRepoItemType')?.value || 'folder',
+    itemId = fileRepoEditItemId,
+    itemName = document.getElementById('fileRepoItemName')?.value || '',
+    myRef = document.getElementById('fileRepoMyRef')?.value || '',
+    parentId = fileRepoCurrentParent,
+    file = fileRepoSelectedFile,
+    onSuccess = null,
+    onError = null
+} = {}) {
+    const result = await fileRepoSubmitItem({ operation, itemType, itemId, itemName, myRef, parentId, file });
+
+    if (result.success) {
+        // Expand parent folder in tree after add
+        if (operation === 'add' && parentId) {
+            expandedState[parentId] = true;
+        }
+        await fileRepoLoadFromServer();
+        fileRepoRenderTable();
+        fileRepoCloseModal();
+        showDataBankNotification(result.message);
+        if (typeof onSuccess === 'function') onSuccess(result);
+        return result;
+    }
+
+    // Per-code message overrides
+    const errorMessages = {
+        Er01: result.message,
+        Er08: 'Please try uploading the file again.'
+    };
+
+    const toNotify = ['Er01', 'Er04', 'Er07', 'Er08'];
+    if (toNotify.includes(result.code)) {
+        showDataBankNotification(errorMessages[result.code] ?? result.message, true);
+    } else {
+        showDataBankNotification(result.message, true);
+    }
+
+    if (typeof onError === 'function') onError(result);
+    return result;
+}
+
+
+
+// ──────────────────────────────────────────────────────────────
+// Restore – confirmation prompt
+// ──────────────────────────────────────────────────────────────
+function fileRepoRestoreItemPrompt(itemId) {
+    const item = fileRepoData.find(f => f.id === itemId);
+    if (!item || !item.isSession) return;
+
+    const modal = document.getElementById('restoreSessionConfirmModal');
+    if (modal) {
+        modal.dataset.restoreId = itemId;
+        modal.classList.remove('hidden');
+    }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Restore
+// ──────────────────────────────────────────────────────────────
+
+async function fileRepoRestoreItem(itemId) {
+
+    const item = fileRepoData.find(f => f.id === itemId);
+
+    if (!item || !item.isSession)
+        return;
+
+    // Get session ID from MyRef
+    const match = String(item.myRef || "")
+        .match(/Exported session (\d+)/i);
+
+    if (!match) {
+        showDataBankNotification(
+            "Could not determine the session ID.",
+            true
+        );
+        return;
+    }
+
+    const sessionId = parseInt(match[1], 10);
+
+    try {
+
+        const response = await fetch(
+            `/api/chat/session/${sessionId}/restore`,
+            {
+                method: "POST"
+            }
+        );
+
+        if (!response.ok) {
+
+            const errorText = await response.text();
+
+            throw new Error(
+                errorText || "Failed to restore session."
+            );
+        }
+
+        const result = await response.json();
+
+        if (!result.success) {
+            throw new Error(
+                result.message || "Failed to restore session."
+            );
+        }
+
+        // Restore was successful
+await loadSessions();
+
+// Automatically remove the exported HTML from Data Bank
+const deleteResponse = await fetch(
+    `/api/databank/items/${itemId}`,
+    {
+        method: "DELETE"
+    }
+);
+
+if (!deleteResponse.ok) {
+    throw new Error(
+        "Session restored, but the Data Bank item could not be removed."
+    );
+}
+
+// Refresh Data Bank
+await fileRepoLoadFromServer();
+fileRepoRenderTable();
+
+// Show success only after BOTH operations succeeded
+showDataBankNotification(
+    `Session "${item.name}" restored successfully.`
+);
+
+        // Reload chat sessions
+        await loadSessions();
+
+
+
+        // Reload Data Bank
+        await fileRepoLoadFromServer();
+        fileRepoRenderTable();
+
+        showDataBankNotification(
+            `Session "${item.name}" restored successfully.`
+        );
+
+    }
+    catch (error) {
+
+        console.error(
+            "Failed to restore session:",
+            error
+        );
+
+        showDataBankNotification(
+            "Failed to restore session.",
+            true
+        );
+    }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Download
+// ──────────────────────────────────────────────────────────────
+function downloadDataBankFile(itemId) {
+    window.location.href = `/api/databank/download/${itemId}`;
+}
+
+// ──────────────────────────────────────────────────────────────
+// Event Listeners
+// ──────────────────────────────────────────────────────────────
+function fileRepoInitializeEventListeners() {
+
+      if (fileRepoListenersInitialized) return;
+    fileRepoListenersInitialized = true;
+
+  
+
+    const itemTypeSelect = document.getElementById('fileRepoItemType');
+    if (itemTypeSelect) {
+        itemTypeSelect.addEventListener('change', function (e) {
+            const isFile = e.target.value === 'file';
+            const fileTypeGroup = document.getElementById('fileRepoFileTypeGroup');
+            if (fileTypeGroup) fileTypeGroup.style.display = isFile ? 'block' : 'none';
+
+            const fileSelectionGroup = document.getElementById('fileRepoFileSelectionGroup');
+            if (fileSelectionGroup) fileSelectionGroup.style.display = isFile ? 'block' : 'none';
+        });
+    }
+
+    const fileInput = document.getElementById('fileRepo_uploadFile');
+    if (fileInput) {
+        fileInput.addEventListener('change', function (e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            fileRepoSelectedFile = file;
+
+            const label = document.getElementById('FileRepo_UploadedFileName');
+            if (label) label.textContent = file.name;
+
+            const titleInput = document.getElementById('fileRepoItemName');
+            if (titleInput && !titleInput.value.trim()) {
+                titleInput.value = file.name;
+            }
+        });
+    }
+
+    const searchInput = document.getElementById('tFileRepositoryGridSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', function (e) {
+            const term = e.target.value.toLowerCase().trim();
+            if (!term) { fileRepoRenderTable(); return; }
+            document.querySelectorAll('#fileRepoTableBody tr').forEach(row => {
+                row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
+            });
+        });
+    }
+
+    // ── Restore confirmation modal ──────────────────────────
+    const restoreSessionConfirmModal = document.getElementById('restoreSessionConfirmModal');
+    const confirmRestoreSessionBtn = document.getElementById('confirmRestoreSessionBtn');
+    const cancelRestoreSessionBtn = document.getElementById('cancelRestoreSessionBtn');
+
+    cancelRestoreSessionBtn?.addEventListener('click', () => {
+        restoreSessionConfirmModal?.classList.add('hidden');
+        if (restoreSessionConfirmModal) delete restoreSessionConfirmModal.dataset.restoreId;
+    });
+
+    confirmRestoreSessionBtn?.addEventListener('click', async () => {
+        const id = parseInt(restoreSessionConfirmModal?.dataset.restoreId, 10);
+        restoreSessionConfirmModal?.classList.add('hidden');
+        if (!isNaN(id)) {
+            await fileRepoRestoreItem(id);
+        }
+    });
+}
+
+// ──────────────────────────────────────────────────────────────
+// Drag
+// ──────────────────────────────────────────────────────────────
+function makeDataBankDraggable() {
+    const handle = document.getElementById('modFileRepositoryMovable');
+    const win = document.querySelector('#modFileRepository .fileRepo-window');
+    if (!handle || !win) return;
+    handle.style.cursor = 'move';
+    handle.onmousedown = function (e) {
+        if (e.target.closest('button')) return;
+        const rect = win.getBoundingClientRect();
+        const startX = e.clientX, startY = e.clientY;
+        const initLeft = rect.left, initTop = rect.top;
+        win.style.position = 'fixed';
+        win.style.left = initLeft + 'px';
+        win.style.top = initTop + 'px';
+        win.style.margin = '0';
+        win.style.transform = 'none';
+
+        function onMove(e) {
+            e.preventDefault();
+            win.style.left = (initLeft + e.clientX - startX) + 'px';
+            win.style.top = Math.max(0, initTop + e.clientY - startY) + 'px';
+        }
+        function onUp() {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+        }
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    };
+}
+
+// // ──────────────────────────────────────────────────────────────
+// // Open / Close
+// // ──────────────────────────────────────────────────────────────
+// async function openDataBank() {
+//     let modal = document.getElementById('modFileRepository');
+//     if (!modal) {
+//         try {
+//             const res = await fetch('/data-bank.html');
+//             const text = await res.text();
+//             const doc = new DOMParser().parseFromString(text, 'text/html');
+
+//             const modalElem = doc.getElementById('modFileRepository');
+//             const addModalElem = doc.getElementById('fileRepoAddModal');
+//             const delModalElem = doc.getElementById('mdConfDelFileRepo');
+
+//             if (modalElem) document.body.appendChild(modalElem);
+//             if (addModalElem) document.body.appendChild(addModalElem);
+//             if (delModalElem) document.body.appendChild(delModalElem);
+
+//             fileRepoInitializeEventListeners();
+//             modal = document.getElementById('modFileRepository');
+//         } catch (e) {
+//             console.error("Failed to load data-bank.html:", e);
+//             return;
+//         }
+//     }
+//     if (!modal) return;
+//     modal.style.display = 'flex';
+//     await fileRepoLoadFromServer();
+//     fileRepoRenderTable();
+//     makeDataBankDraggable();
+// }
+
+// function closeDataBank() {
+//     const modal = document.getElementById('modFileRepository');
+//     if (modal) modal.style.display = 'none';
+// }
+
+// // ──────────────────────────────────────────────────────────────
+// // Boot
+// // ──────────────────────────────────────────────────────────────
+// document.addEventListener("DOMContentLoaded", async () => {
+//     fileRepoInitializeEventListeners();
+//     makeDataBankDraggable();
+//     if (document.getElementById('fileRepoTableBody')) {
+//         await fileRepoLoadFromServer();
+//         fileRepoRenderTable();
+//     }
+// });
+
+
+
+// ──────────────────────────────────────────────────────────────
+// Open / Close
+// ──────────────────────────────────────────────────────────────
+
+async function openDataBank() {
+    let modal = document.getElementById('modFileRepository');
+
+    if (!modal) {
+        try {
+            const res = await fetch('/data-bank.html');
+            const text = await res.text();
+
+            const doc =
+                new DOMParser().parseFromString(text, 'text/html');
+
+            const modalElem =
+                doc.getElementById('modFileRepository');
+
+            const addModalElem =
+                doc.getElementById('fileRepoAddModal');
+
+            const delModalElem =
+                doc.getElementById('mdConfDelFileRepo');
+
+            if (modalElem)
+                document.body.appendChild(modalElem);
+
+            if (addModalElem)
+                document.body.appendChild(addModalElem);
+
+            if (delModalElem)
+                document.body.appendChild(delModalElem);
+
+            fileRepoInitializeEventListeners();
+
+            modal =
+                document.getElementById('modFileRepository');
+
+        } catch (e) {
+
+            console.error(
+                "Failed to load data-bank.html:",
+                e
+            );
+
+            return;
+        }
+    }
+
+    if (!modal)
+        return;
+
+    modal.style.display = 'flex';
+
+    await fileRepoLoadFromServer();
+
+    fileRepoRenderTable();
+
+    makeDataBankDraggable();
+}
+
+
+function closeDataBank() {
+
+    const modal =
+        document.getElementById('modFileRepository');
+
+    if (modal)
+        modal.style.display = 'none';
+}
+
+
+// ──────────────────────────────────────────────────────────────
+// Boot
+// ──────────────────────────────────────────────────────────────
+
+document.addEventListener("DOMContentLoaded", async () => {
+
+    // Data Bank button
+    const dataBankBtn =
+        document.getElementById("dataBankBtn");
+
+    if (dataBankBtn) {
+
+        dataBankBtn.addEventListener(
+            "click",
+            openDataBank
+        );
+
+    } else {
+
+        console.error(
+            "Data Bank button (#dataBankBtn) not found."
+        );
+    }
+
+
+    // Existing initialization
+    fileRepoInitializeEventListeners();
+
+    makeDataBankDraggable();
+
+    if (document.getElementById('fileRepoTableBody')) {
+
+        await fileRepoLoadFromServer();
+
+        fileRepoRenderTable();
+
+    }
+
+});

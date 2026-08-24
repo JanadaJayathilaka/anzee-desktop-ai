@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Successful — Anzee Private AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f2f2f2;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .company-title {
+      font-size: 26px;
+      font-weight: 500;
+      color: #1a1a1a;
+      margin-bottom: 28px;
+      text-align: center;
+    }
+
+    .card-container {
+      background-color: #ffffff;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 520px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04), 0 1px 8px rgba(0, 0, 0, 0.02);
+      overflow: hidden;
+    }
+
+    .card-header {
+      background-color: #061d3c;
+      padding: 28px 36px;
+    }
+
+    .card-header h1 {
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 6px 0;
+    }
+
+    .card-header p {
+      color: #93c5fd;
+      font-size: 13px;
+      font-weight: 500;
+      margin: 0;
+    }
+
+    .card-body {
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .checkmark-circle {
+      width: 72px;
+      height: 72px;
+      background-color: #22c55e;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 10px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(34, 197, 94, 0.2);
+    }
+
+    .thanks-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 8px;
+    }
+
+    .thanks-msg {
+      font-size: 13px;
+      font-weight: 500;
+      color: #64748b;
+      margin-bottom: 32px;
+    }
+
+    .btn-submit {
+      width: 100%;
+      background-color: #061d3c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      text-decoration: none;
+      display: block;
+    }
+
+    .btn-submit:hover {
+      background-color: #0c2b54;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Company Title -->
+  <div class="company-title">Chancellor & Gallaha Law Company</div>
+
+  <!-- Card Container -->
+  <div class="card-container">
+    
+    <!-- Card Header -->
+    <div class="card-header">
+      <h1>Payment successful</h1>
+      <p>Your account is being prepared</p>
+    </div>
+
+    <!-- Card Body -->
+    <div class="card-body">
+      
+      <!-- Green Checkmark Circle -->
+      <div class="checkmark-circle">
+        <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+        </svg>
+      </div>
+
+      <!-- Messages -->
+      <div class="thanks-title">Thank you!</div>
+      <div class="thanks-msg">You received your unlock key to your email.</div>
+
+      <!-- Action Button -->
+      <a href="/activate.html" class="btn-submit">
+        Continue to Unlock
+      </a>
+
+    </div>
+  </div>
+
+  <!-- Watchdog ping script -->
+  <script>
+    (function () {
+      'use strict';
+
+      var tabId = sessionStorage.getItem('tabId');
+      if (!tabId) {
+        tabId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+        sessionStorage.setItem('tabId', tabId);
+      }
+
+      (function startPing() {
+        function ping() {
+          fetch('/api/ping?tabId=' + encodeURIComponent(tabId), { method: 'POST' }).catch(function () {});
+        }
+        ping();
+        setInterval(ping, 8000);
+      })();
+
+      window.addEventListener("unload", function () {
+        navigator.sendBeacon("/api/client-disconnected?tabId=" + encodeURIComponent(tabId));
+      });
+
+      // ── On payment success: save customer + order to DB, clear TempCusOrder ──
+      (async function completeOrder() {
+        const raw = sessionStorage.getItem('anzee_regData');
+        if (!raw) return; // Not the new order flow — skip
+
+        let d;
+        try { d = JSON.parse(raw); } catch (e) { return; }
+
+        if (!d.tCusId || !d.tOrderId) return;
+
+        try {
+          const res = await fetch('/api/order/complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tCusId:          d.tCusId,
+              tOrderId:        d.tOrderId,
+              email:           d.email,
+              cellPhone:       d.phone      || null,
+              firstName:       d.fName,
+              lastName:        d.lName,
+              addressCountry:  d.country    || null,
+              postalCode:      d.zip        || null,
+              streetLine1:     d.street1    || null,
+              streetLine2:     d.street2    || null,
+              city:            d.city       || null,
+              companyName:     d.company    || null,
+              quantityOrdered: parseInt(d.qty)     || 1,
+              aiEnginesNos:    parseInt(d.engines)  || 1,
+              promoCode:       d.promo      || null,
+              operatingSystem: d.os         || null
+            })
+          });
+
+          if (res.ok) {
+            console.log('Order completed successfully.');
+            // Clear temporary registration data after successful commit
+            sessionStorage.removeItem('anzee_regData');
+            sessionStorage.removeItem('anzee_tCusId');
+            sessionStorage.removeItem('anzee_tOrderId');
+          } else {
+            console.warn('Order completion returned non-OK status:', res.status);
+          }
+        } catch (err) {
+          console.error('Error completing order:', err);
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

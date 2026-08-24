@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unlock your workspace — Anzee Private AI</title>
+  <meta name="description" content="Enter your unlock key to activate Anzee Private AI on this machine.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f2f2f2;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .company-title {
+      font-size: 26px;
+      font-weight: 500;
+      color: #1a1a1a;
+      margin-bottom: 28px;
+      text-align: center;
+    }
+
+    .card-container {
+      background-color: #ffffff;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 520px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04), 0 1px 8px rgba(0, 0, 0, 0.02);
+      overflow: hidden;
+    }
+
+    .card-header {
+      background-color: #061d3c;
+      padding: 28px 36px;
+      text-align: center;
+    }
+
+    .card-header h1 {
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 6px 0;
+    }
+
+    .card-header p {
+      color: #93c5fd;
+      font-size: 13px;
+      font-weight: 500;
+      margin: 0;
+    }
+
+    .card-body {
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .key-circle {
+      width: 64px;
+      height: 64px;
+      background-color: #061d3c;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 10px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(6, 29, 60, 0.15);
+    }
+
+    .form-wrapper {
+      width: 100%;
+    }
+
+    .form-group {
+      margin-bottom: 24px;
+      width: 100%;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 8px;
+      text-align: left;
+    }
+
+    .key-input {
+      width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #061d3c;
+      background-color: #ffffff;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      text-align: center;
+      text-transform: uppercase;
+      font-family: monospace;
+      letter-spacing: 1px;
+    }
+
+    .key-input:focus {
+      border-color: #061d3c;
+      box-shadow: 0 0 0 3px rgba(6, 29, 60, 0.1);
+    }
+
+    .key-input::placeholder {
+      color: #cbd5e1;
+      font-family: monospace;
+      letter-spacing: 1px;
+    }
+
+    .btn-submit {
+      width: 100%;
+      background-color: #061d3c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      margin-bottom: 20px;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      background-color: #0c2b54;
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .fallback-link {
+      font-size: 12px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    .fallback-link a {
+      color: #061d3c;
+      font-weight: 700;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .fallback-link a:hover {
+      color: #0c2b54;
+    }
+
+    /* Email hint (only shown when no saved key is present) */
+    .email-hint-box {
+      width: 100%;
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Status message */
+    .status-msg {
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      width: 100%;
+      display: none;
+    }
+    .status-success { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); color: #059669; font-weight: 600; text-align: center; }
+    .status-error   { background: rgba(239,68,68,0.1);  border: 1px solid rgba(239,68,68,0.3);  color: #dc2626; font-weight: 600; text-align: center; }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block; width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+      border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen bg-[#f2f2f2] p-5">
+
+  <!-- Company Title -->
+  <div class="company-title">Chancellor & Gallaha Law Company</div>
+
+  <!-- Card Container -->
+  <div class="card-container">
+    
+    <!-- Card Header -->
+    <div class="card-header">
+      <h1>Unlock your workspace</h1>
+      <p>Enter the key you received after payment</p>
+    </div>
+
+    <!-- Card Body -->
+    <div class="card-body">
+      
+      <!-- Dark Blue Circle with White Key Icon -->
+      <div class="key-circle">
+        <svg class="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"></path>
+        </svg>
+      </div>
+
+      <!-- Email Hint Container (auto-filled / managed by JS) -->
+      <div id="emailHintBox" class="email-hint-box" style="display: none;">
+        <span class="text-blue-500 text-lg">📬</span>
+        <div>
+          <p class="text-slate-500 text-xs" style="margin:0">Key sent to <strong id="emailHint" class="text-slate-700">your email</strong>. Check spam folder if needed.</p>
+        </div>
+      </div>
+
+      <!-- Activation Form -->
+      <form id="activateForm" class="form-wrapper" novalidate>
+        
+        <div class="form-group">
+          <label class="form-label" for="unlockKey">Unlock key</label>
+          <input
+            id="unlockKey"
+            type="text"
+            class="key-input"
+            placeholder="GCIC-XXXX-XXXX-XXXX"
+            maxlength="29"
+            autocomplete="off"
+            spellcheck="false">
+        </div>
+
+        <!-- Status message -->
+        <div id="statusMsg" class="status-msg"></div>
+
+        <!-- Submit Button -->
+        <button id="submitBtn" type="submit" class="btn-submit">
+          Unlock & Enter App
+        </button>
+
+      </form>
+
+      <!-- Fallback / Redirect Link -->
+      <div class="fallback-link">
+        Don't have a key yet? <a href="/">Register here</a>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/activate.js?v=1.0.2"></script>
+</body>
+</html>

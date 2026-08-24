@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment — Anzee Flirt</title>
+  <meta name="description" content="Review your Anzee Flirt invoice and complete payment.">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Montserrat', 'sans-serif'] } } }
+    }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f8fafc;
+      height: 100vh;
+      overflow: hidden;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 24px;
+    }
+
+    /* ── Four-panel wrapper ── */
+    #panelWrapper {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.04);
+      background: white;
+      overflow: hidden;
+      padding: 24px 0;
+    }
+
+    .panel {
+      width: 25%;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: white;
+      position: relative;
+      border-right: 1px solid #e8edf3;
+    }
+    .panel:last-child {
+      border-right: none;
+    }
+
+    /* ── Panel header / footer ── */
+    .panel-hdr {
+      background: #e5e7eb;
+      padding: 11px 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      border-bottom: 1px solid #d1d5db;
+      flex-shrink: 0;
+    }
+    .panel-ftr {
+      background: #e5e7eb;
+      padding: 11px 15px;
+      border-top: 1px solid #d1d5db;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+      margin-top: auto;
+    }
+
+    /* ── Scrollable body ── */
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 15px;
+    }
+    .panel-body::-webkit-scrollbar { width: 4px; }
+    .panel-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+
+    /* ── Product panel specifics ── */
+    .product-hdr {
+      padding: 18px 18px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .product-body { flex: 1; overflow-y: auto; padding: 14px 18px; }
+    .product-body::-webkit-scrollbar { width: 4px; }
+    .product-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+    .product-ftr { background: #f8fafc; border-top: 1px solid #f1f5f9; padding: 12px 18px; }
+
+    /* ── Form inputs (read-only) ── */
+    .form-input {
+      width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #1a1a1a;
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f1f5f9;
+      outline: none;
+    }
+    select.form-input { appearance: auto; background-color: #f1f5f9; }
+    .form-label { display: block; font-size: 10px; font-weight: 600; color: #374151; margin-bottom: 3px; }
+
+    /* ── Buttons ── */
+    .btn-primary {
+      background: #1e3270;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 18px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'Montserrat', sans-serif;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-primary:hover { background: #172759; }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: white;
+      color: #475569;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: 'Montserrat', sans-serif;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s;
+    }
+    .btn-secondary:hover { background: #f8fafc; }
+
+    /* ── Close button ── */
+    .close-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1px solid #e2e8f0;
+      cursor: pointer;
+      color: #94a3b8;
+      font-size: 13px;
+      background: white;
+      transition: all 0.15s;
+      flex-shrink: 0;
+    }
+    .close-btn:hover { background: #f1f5f9; color: #475569; }
+
+    /* ── Tables ── */
+    .order-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .order-table th { text-align: left; color: #64748b; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 5px 3px; border-bottom: 1px solid #e2e8f0; }
+    .order-table td { padding: 7px 3px; color: #374151; font-weight: 500; border-bottom: 1px solid #f1f5f9; font-size: 11px; }
+
+    .inv-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+    .inv-table th { text-align: left; color: #64748b; font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 3px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+    .inv-table td { padding: 5px 3px; color: #374151; font-weight: 500; border-bottom: 1px solid #f1f5f9; }
+    .tr { text-align: right; }
+    .tc { text-align: center; }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: inline-block;
+      width: 13px; height: 13px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Invoice logo ── */
+    .inv-logo { font-size: 20px; font-weight: 800; color: #1e3270; letter-spacing: -1px; }
+    .inv-logo-star { color: #3b82f6; font-size: 13px; vertical-align: super; }
+
+    /* ── Status message ── */
+    #payStatusMsg { display: none; border-radius: 6px; padding: 8px 12px; font-size: 11px; font-weight: 600; margin-top: 8px; }
+    .status-success { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.3); color: #059669; }
+    .status-error   { background: rgba(239,68,68,0.08);  border: 1px solid rgba(239,68,68,0.3);  color: #dc2626; }
+
+    @media print {
+      body { background: white; padding: 0; }
+      #panel1, #panel2, #panel3 { display: none !important; }
+      #panel4 { width: 100% !important; border: none !important; }
+      .panel-ftr { display: none !important; }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 w-full">
+
+  <div style="width:100%;display:flex;flex-direction:column;flex:1;min-height:0;height:100%;">
+
+    <!-- Company Header -->
+    <div style="font-size:1.4rem;font-weight:400;color:#1e293b;margin:0 0 10px 0;padding-left:2px;letter-spacing:-0.01em;flex-shrink:0;">
+      Nelson &amp; Serati Law Company
+    </div>
+
+    <!-- FOUR-PANEL WRAPPER -->
+    <div id="panelWrapper">
+
+      <!-- ═══ PANEL 1: PRODUCT ═══ -->
+      <div id="panel1" class="panel" style="min-height:580px;">
+        <div class="product-hdr">
+          <div>
+            <h2 class="text-[15px] font-bold text-slate-900 tracking-tight">Anzee&#174; Flirt</h2>
+            <p class="text-[10px] text-slate-400 mt-0.5 font-semibold">Private. Local. Personal &#8212; Standalone Desktop AI.</p>
+          </div>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold bg-blue-50 text-blue-800 border border-slate-200 shrink-0 ml-2">V02.014</span>
+        </div>
+        <div class="product-body">
+          <div class="flex gap-4">
+            <div class="flex-1 space-y-2.5 min-w-0">
+              <p class="text-[11.5px] text-slate-700 leading-relaxed">Every question and answer you share with AI becomes a part of your Personal Knowledge Base (PNB), and cloud-based engines like ChatGPT and Gemini typically store this data on their servers.</p>
+              <p class="text-[11.5px] text-slate-500 leading-relaxed">Anzee's Flirt desktop app is not cloud-based and protects your privacy by letting you download up to three AI engines from Anzee's list of private AI engines directly to your personal computer.</p>
+              <p class="text-[11.5px] text-slate-500 leading-relaxed">Flirt then consolidates all interactions from those engines into a Personal Knowledge Base stored locally on your computer and uses that delete information to generate more accurate and personalized responses.</p>
+              <div class="pt-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-blue-400 bg-blue-50/40 text-blue-800 text-[10px] font-bold">
+                  <span class="material-icons text-[13px]">info_outline</span> Private AI Engines Supported
+                </span>
+              </div>
+            </div>
+            <div class="shrink-0">
+              <h3 class="text-[9.5px] font-bold text-slate-800 uppercase tracking-wider mb-2">Features</h3>
+              <ul class="space-y-1.5">
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">Robust<br>Text Editor</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">Concurrent<br>Prompting</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">AI's Response<br>Compared<br>Side-by-Side</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">Solo Chat &amp;<br>File Attachments</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">Dedicated<br>Work Pad</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">My Links<br>Hub</span></li>
+                <li class="flex items-start gap-1"><span class="text-emerald-500 font-bold text-[11px] leading-4">&#10003;</span><span class="text-[10.5px] text-slate-600 font-medium leading-snug">3 Complementary<br>AI Engines</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="product-ftr">
+          <span class="block text-[8.5px] font-bold text-slate-400 uppercase tracking-wider mb-1">PRICING</span>
+          <p class="text-[11px] text-slate-600 font-medium mb-0.5">Initial download of Flirt App <span class="text-slate-900 font-bold ml-1">$19.99</span></p>
+          <p class="text-[9.5px] text-slate-400 font-medium mb-3">Includes 1 AI engine and 2 complementary downloadable AI engines.</p>
+          <div class="flex justify-end">
+            <button disabled class="bg-blue-900 opacity-60 cursor-not-allowed text-white px-5 py-2 font-semibold rounded-lg text-[12px] flex items-center gap-1.5">
+              Order Started
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ PANEL 2: REGISTRATION (read-only) ═══ -->
+      <div id="panel2" class="panel">
+        <div class="panel-hdr">
+          <div class="min-w-0">
+            <h2 class="text-[12.5px] font-bold text-slate-900">Registration Info</h2>
+            <p class="text-[9.5px] text-slate-400 font-medium mt-0.5 leading-snug">Register this copy of Anzee&#174; Flirt. Your details are stored securely on this computer.</p>
+          </div>
+          <div class="text-right shrink-0 ml-2">
+            <span class="block text-[8.5px] font-semibold text-slate-400 uppercase tracking-wider">Customer ID:</span>
+            <span id="cusIdDisplay" class="text-[11px] font-bold text-blue-700">&#8212;</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">Email <span class="text-red-500">*</span></label><input id="emailField" type="email" class="form-input" disabled></div>
+            <div><label class="form-label">Cell Phone</label><input id="cellPhone" type="tel" class="form-input" disabled></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">First Name <span class="text-red-500">*</span></label><input id="firstName" type="text" class="form-input" disabled></div>
+            <div><label class="form-label">Last Name <span class="text-red-500">*</span></label><input id="lastName" type="text" class="form-input" disabled></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">Address Country <span class="text-red-500">*</span></label><input id="addressCountry" type="text" class="form-input" disabled></div>
+            <div><label class="form-label">Address Postal Code</label><input id="postalCode" type="text" class="form-input" disabled></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">Street Line 1 <span class="text-red-500">*</span></label><input id="streetLine1" type="text" class="form-input" disabled></div>
+            <div><label class="form-label">Street Line 2</label><input id="streetLine2" type="text" class="form-input" disabled></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">City <span class="text-red-500">*</span></label><input id="city" type="text" class="form-input" disabled></div>
+            <div><label class="form-label">Company Name</label><input id="companyName" type="text" class="form-input" disabled></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div><label class="form-label">Quantity Ordered <span class="text-red-500">*</span></label><input id="quantityOrdered" type="number" class="form-input" disabled></div>
+            <div><label class="form-label">Operating System</label><input id="operatingSystem" type="text" class="form-input" disabled></div>
+          </div>
+        </div>
+        <div class="panel-ftr">
+          <button id="regNextBtn" class="btn-primary" type="button">Next &#8594;</button>
+        </div>
+      </div>
+
+      <!-- ═══ PANEL 3: ORDER INFORMATION ═══ -->
+      <div id="panel3" class="panel">
+        <div class="panel-hdr">
+          <div class="min-w-0">
+            <h2 class="text-[12.5px] font-bold text-slate-900">Order Information</h2>
+            <p class="text-[9.5px] text-slate-400 font-medium mt-0.5 leading-snug">Review the items included in this order. Uncheck any item you do not wish to purchase.</p>
+          </div>
+          <div class="text-right shrink-0 ml-2">
+            <span class="block text-[8.5px] font-semibold text-slate-400 uppercase tracking-wider">Order ID:</span>
+            <span id="orderIdDisplay" class="text-[11px] font-bold text-blue-700">&#8212;</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <table class="order-table">
+            <thead>
+              <tr>
+                <th>Item # Description</th>
+                <th class="tc">Quantity</th>
+                <th class="tr">Unit<br>Cost (US $)</th>
+                <th class="tr">Extended<br>(US $)</th>
+              </tr>
+            </thead>
+            <tbody id="orderTableBody"></tbody>
+          </table>
+        </div>
+        <div class="panel-ftr">
+          <button id="orderNextBtn" class="btn-primary" type="button">Next &#8594;</button>
+        </div>
+      </div>
+
+      <!-- ═══ PANEL 4: INVOICE + PAY ═══ -->
+      <div id="panel4" class="panel">
+        <div class="panel-hdr">
+          <div class="min-w-0">
+            <h2 class="text-[12.5px] font-bold text-slate-900">&#8592; Invoice</h2>
+          </div>
+          <button class="close-btn" id="closeInvBtn" title="Close">&#10005;</button>
+        </div>
+        <div class="panel-body">
+          <!-- Logo -->
+          <div class="flex items-center gap-0.5 mb-1">
+            <span class="inv-logo">ANZEE</span><span class="inv-logo-star">*</span>
+          </div>
+          <div class="text-[11px] font-bold text-slate-700 uppercase tracking-widest mb-3">INVOICE</div>
+
+          <!-- IDs -->
+          <div class="text-[10px] text-slate-500 space-y-0.5 mb-3">
+            <p>Order ID: <span id="invOrderId" class="font-bold text-blue-700">&#8212;</span></p>
+            <p>Invoice ID: <span id="invInvoiceId" class="font-bold text-slate-700">&#8212;</span></p>
+            <p>Date: <span id="invDate" class="font-semibold text-slate-600">&#8212;</span></p>
+          </div>
+
+          <!-- Billed To -->
+          <div class="mb-3">
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">Billed To:</p>
+            <p id="invName" class="text-[11px] font-bold text-slate-800">&#8212;</p>
+            <p id="invAddressLine1" class="text-[10px] text-slate-500 font-medium"></p>
+            <p id="invAddressLine2" class="text-[10px] text-slate-500 font-medium"></p>
+            <p id="invAddressLine3" class="text-[10px] text-slate-500 font-medium"></p>
+          </div>
+
+          <!-- Invoice table -->
+          <table class="inv-table mb-3">
+            <thead>
+              <tr>
+                <th>Item # Description</th>
+                <th class="tc">QTY</th>
+                <th class="tr">Unit Cost (US $)</th>
+                <th class="tr">Extended (US $)</th>
+              </tr>
+            </thead>
+            <tbody id="invTableBody"></tbody>
+          </table>
+
+          <!-- Totals -->
+          <div class="border-t border-slate-100 pt-2 space-y-1 mb-3">
+            <div class="flex justify-between text-[10px]"><span class="text-slate-500 font-medium">Pre-Tax Total</span><span id="invSubtotal" class="font-semibold text-slate-700">&#8212;</span></div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-500 font-medium">Add Sales Tax California 9.25%</span><span id="invTax" class="font-semibold text-slate-700">&#8212;</span></div>
+            <div class="flex justify-between text-[11.5px] font-bold border-t border-slate-200 pt-2"><span class="text-slate-800">Net Total</span><span id="invTotal" class="text-slate-900">&#8212;</span></div>
+          </div>
+
+          <!-- Delivery & Terms -->
+          <div class="text-[9px] text-slate-500 space-y-0.5 mb-2">
+            <p class="font-semibold text-slate-600">Delivery: Via online download to a computer.</p>
+            <p class="font-semibold text-slate-600 mt-1">Terms:</p>
+            <p>1. Eligible for refund within 25 days of invoice date.</p>
+            <p>2. All downloads must be completed within 10 days of invoice date.</p>
+            <p>3. Continued use of the app beyond 30 days is subject to applying a pass code emailed to customer 30 days after date of invoice.</p>
+          </div>
+
+          <p id="invEmailNote" class="text-[8.5px] font-bold text-slate-400 uppercase tracking-wide"></p>
+          <div id="payStatusMsg"></div>
+        </div>
+
+        <!-- Footer -->
+        <div class="panel-ftr">
+          <button id="leaveBtn" class="btn-secondary">&#8592; Leave</button>
+          <button id="printBtn" class="btn-secondary"><span class="material-icons text-[13px]">print</span> Print Invoice</button>
+          <button id="payNowBtn" class="btn-primary" style="margin-left:auto;">
+            <span id="payBtnText">Pay Anzee</span>
+            <span id="paySpinner" class="spinner" style="display:none;"></span>
+          </button>
+        </div>
+      </div>
+
+    </div><!-- /panelWrapper -->
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ── Keepalive ping ──
+      var tabId = sessionStorage.getItem('tabId');
+      if (!tabId) {
+        tabId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2);
+        sessionStorage.setItem('tabId', tabId);
+      }
+      setInterval(function () {
+        fetch('/api/ping?tabId=' + encodeURIComponent(tabId), { method: 'POST' }).catch(function () {});
+      }, 8000);
+      window.addEventListener('unload', function () {
+        navigator.sendBeacon('/api/client-disconnected?tabId=' + encodeURIComponent(tabId));
+      });
+
+      // ── Read IDs from URL or sessionStorage ──
+      var params   = new URLSearchParams(window.location.search);
+      var tCusId   = params.get('cusId')   || sessionStorage.getItem('anzee_tCusId')   || '';
+      var tOrderId = params.get('orderId') || sessionStorage.getItem('anzee_tOrderId') || '';
+
+      // ── Parse registration data ──
+      var raw = sessionStorage.getItem('anzee_regData') || localStorage.getItem('anzee_regData');
+      var regData = null;
+      if (raw) {
+        try { regData = JSON.parse(raw); } catch (e) {}
+      }
+      // Fallback
+      if (!regData) {
+        regData = { fName: 'Nimal', lName: 'Perera', email: 'test@gmail.com', phone: '0756622569', country: 'Sri Lanka', zip: '12530', street1: 'Horana Road', street2: '', city: 'Bandaragama', company: 'City Lab', qty: '1', os: 'Windows' };
+      }
+
+      var storedEmail = regData.email || '';
+      var storedName  = ((regData.fName || '') + ' ' + (regData.lName || '')).trim();
+      var qty = parseInt(regData.qty) || 1;
+
+      // ── Populate Customer / Order IDs ──
+      setText('cusIdDisplay',  tCusId   || '\u2014');
+      setText('orderIdDisplay', tOrderId || '\u2014');
+
+      // ── Populate read-only registration form ──
+      setVal('emailField',      regData.email);
+      setVal('cellPhone',       regData.phone);
+      setVal('firstName',       regData.fName);
+      setVal('lastName',        regData.lName);
+      setVal('addressCountry',  regData.country);
+      setVal('postalCode',      regData.zip);
+      setVal('streetLine1',     regData.street1);
+      setVal('streetLine2',     regData.street2);
+      setVal('city',            regData.city);
+      setVal('companyName',     regData.company);
+      setVal('quantityOrdered', regData.qty || '1');
+      setVal('operatingSystem', regData.os);
+
+      // ── Populate Order table ──
+      var extended = (19.99 * qty).toFixed(2);
+      document.getElementById('orderTableBody').innerHTML =
+        '<tr><td>78564 Flirt AI App</td><td class="tc">' + qty + '</td><td class="tr">19.99</td><td class="tr">' + extended + '</td></tr>';
+
+      // ── Populate Invoice ──
+      var now = new Date();
+      var pad = function(n) { return String(n).padStart(2,'0'); };
+      var dateStr = pad(now.getMonth()+1) + '/' + pad(now.getDate()) + '/' + now.getFullYear();
+      var orderId = tOrderId || '\u2014';
+      var invoiceId = 'IN' + (orderId || '').replace(/\D/g,'').slice(0,5);
+
+      setText('invDate',      dateStr);
+      setText('invOrderId',   orderId);
+      setText('invInvoiceId', invoiceId);
+      setText('invName',      storedName || '\u2014');
+
+      // Address
+      setText('invAddressLine1', regData.company || '');
+      var street = [regData.street1, regData.street2].filter(Boolean).join(', ');
+      setText('invAddressLine2', street);
+      var cityLine = [regData.city, regData.zip, regData.country].filter(Boolean).join(', ');
+      setText('invAddressLine3', cityLine);
+
+      // Inv table
+      document.getElementById('invTableBody').innerHTML =
+        '<tr><td>78564 Flirt AI App</td><td class="tc">' + qty + '</td><td class="tr">19.99</td><td class="tr">' + extended + '</td></tr>';
+
+      // Totals
+      var subtotal = 19.99 * qty;
+      var tax      = subtotal * 0.0925;
+      var total    = subtotal + tax;
+      setText('invSubtotal', '$' + subtotal.toFixed(2));
+      setText('invTax',      '$' + tax.toFixed(2));
+      setText('invTotal',    '$' + total.toFixed(2));
+
+      // Email note
+      var timeStr = pad(now.getMonth()+1)+'/'+pad(now.getDate())+'/'+now.getFullYear()+', '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+      if (storedEmail) {
+        setText('invEmailNote', 'THIS INVOICE WAS EMAILED TO ' + storedEmail.toUpperCase() + ' ON ' + timeStr + ', U.S. PACIFIC TIME.');
+      }
+
+      // ── Handle URL error param ──
+      var errorParam = params.get('error');
+      if (errorParam) {
+        var errMsg = 'An error occurred during payment. Please try again.';
+        if (errorParam === 'PaymentNotCompleted') errMsg = 'Payment was not completed. Please try again.';
+        if (errorParam === 'ServerError')         errMsg = 'Server error during checkout. Please contact support.';
+        showStatus(errMsg, false);
+      }
+
+      // ── Panel 2 "Next" ── (scrolls focus but panel is just read-only display — clicking Next shows panel 3 already visible)
+      document.getElementById('regNextBtn').addEventListener('click', function () {
+        document.getElementById('panel3').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      // ── Panel 3 "Next" ── (scrolls to invoice)
+      document.getElementById('orderNextBtn').addEventListener('click', function () {
+        document.getElementById('panel4').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      // ── Leave ──
+      document.getElementById('leaveBtn').addEventListener('click', function () {
+        window.location.href = '/product.html';
+      });
+
+      // ── Close Invoice ──
+      document.getElementById('closeInvBtn').addEventListener('click', function () {
+        window.location.href = '/product.html';
+      });
+
+      // ── Print ──
+      document.getElementById('printBtn').addEventListener('click', function () {
+        window.print();
+      });
+
+      // ── Pay Anzee → Stripe session ──
+      document.getElementById('payNowBtn').addEventListener('click', async function () {
+        var btn     = this;
+        var btnText = document.getElementById('payBtnText');
+        var spinner = document.getElementById('paySpinner');
+        var statusEl= document.getElementById('payStatusMsg');
+
+        if (statusEl) statusEl.style.display = 'none';
+
+        if (!storedEmail) {
+          showStatus('Session expired. Please go back and fill in the registration form again.', false);
+          return;
+        }
+
+        btn.disabled = true;
+        btnText.textContent = 'Processing\u2026';
+        spinner.style.display = 'inline-block';
+
+        try {
+          var res = await fetch('/api/payment/create-stripe-session', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({
+              email:        storedEmail,
+              name:         storedName || 'Customer',
+              aiEnginesNos: 1,
+              qty:          qty
+            })
+          });
+
+          var data = await res.json();
+          if (!res.ok || !data.checkoutUrl) {
+            throw new Error(data.error || data.title || 'Failed to initiate payment.');
+          }
+
+          showStatus('Redirecting to Stripe checkout\u2026', true);
+          window.location.href = data.checkoutUrl;
+
+        } catch (err) {
+          btn.disabled = false;
+          btnText.textContent = 'Pay Anzee';
+          spinner.style.display = 'none';
+          showStatus(err.message || 'Network error. Please try again.', false);
+        }
+      });
+
+      // ── Helpers ──
+      function setText(id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = val;
+      }
+      function setVal(id, val) {
+        var el = document.getElementById(id);
+        if (el) el.value = val || '';
+      }
+      function showStatus(msg, isSuccess) {
+        var el = document.getElementById('payStatusMsg');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = isSuccess ? 'status-success' : 'status-error';
+        el.style.display = 'block';
+      }
+
+    })();
+  </script>
+
+</body>
+</html>

@@ -1326,32 +1326,138 @@ body:not(.data-bank-standalone) #modFileRepository {
 /* ============================================================
    Save Session to Vault Modal Custom Styles
    ============================================================ */
+:root {
+    --modal-gap-a: 48px;
+    --modal-gap-b: 54px;
+}
+
+.vault-table-wrapper {
+    width: 100%;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    background-color: #ffffff;
+    background-image: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 60%, #e2e8f0 100%);
+    background-repeat: no-repeat;
+    background-size: 100% 45px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+}
+
+.vault-table-scroll-container {
+    min-height: 320px;
+    max-height: 400px;
+    overflow-y: auto;
+    border-radius: 11px;
+}
+
+.vault-table-scroll-container::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.vault-table-scroll-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.vault-table-scroll-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+.vault-table-scroll-container::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+.vault-table-scroll-container::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+#vaultExportTable {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    text-align: left;
+    table-layout: fixed;
+}
+
+#vaultExportTable thead th {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 60%, #e2e8f0 100%);
+    color: #1e293b;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 13px 16px;
+    border-bottom: 1px solid #cbd5e1;
+    border-right: 1px solid #cbd5e1;
+    border-top: none;
+    border-left: none;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+#vaultExportTable thead th:first-child {
+    border-top-left-radius: 11px;
+}
+
+#vaultExportTable thead th:last-child {
+    border-right: none !important;
+    border-top-right-radius: 11px;
+}
+
 #vaultExportTable tbody tr {
     display: table-row;
+    transition: background-color 0.15s ease;
+}
+
+#vaultExportTable tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+#vaultExportTable tbody tr.vault-radio-selected {
+    background-color: #f0f7ff !important;
+}
+
+#vaultExportTable tbody td {
+    padding: 11px 16px;
+    border-bottom: none;
+    border-right: 1px solid #e2e8f0;
+    border-top: none;
+    border-left: none;
+    vertical-align: middle;
+    font-size: 13px;
+    color: #475569;
+}
+
+#vaultExportTable tbody td:last-child {
+    border-right: none !important;
 }
 
 .vault-radio-circle {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    border: 1.5px solid #94a3b8;
+    border: 1.5px solid #818cf8;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-right: 6px;
+    margin-right: 8px;
     flex-shrink: 0;
-    transition: border-color 0.15s ease;
+    transition: all 0.15s ease;
+    background: #ffffff;
 }
 
 .vault-radio-selected .vault-radio-circle {
-    border-color: #1544a4;
+    border-color: #002c77;
+    background: #ffffff;
 }
 
 .vault-radio-dot {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    background-color: #1544a4;
+    background-color: #002c77;
     display: none;
 }
 
@@ -1359,6 +1465,25 @@ body:not(.data-bank-standalone) #modFileRepository {
     display: block;
 }
 
-.vault-radio-selected {
-    background-color: #f0f7ff !important;
+.vault-export-btn {
+    min-width: 135px;
+    padding: 11px 32px;
+    background-color: #002c77;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    transition: background-color 0.15s ease, transform 0.1s ease;
+    font-family: inherit;
+}
+
+.vault-export-btn:hover {
+    background-color: #001f54;
+}
+
+.vault-export-btn:active {
+    transform: scale(0.98);
 }

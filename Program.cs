@@ -847,22 +847,29 @@ async Task<IResult> ExportSessionInternal(
     // 4. DETERMINE DESTINATION FOLDER
     // =========================================================
 
-    var targetParentId = sessionsRoot.Id;
-    var targetDirectory = sessionsDirectory;
-
-    if (targetFolderId != null && targetFolderId > 0 && targetFolderId != sessionsRoot.Id)
+    if (targetFolderId == null || targetFolderId <= 0 || targetFolderId == sessionsRoot.Id)
     {
-        var targetFolder = allItems.FirstOrDefault(x => x.Id == targetFolderId && x.Type == "Folder");
-        if (targetFolder != null)
+        return Results.BadRequest(new
         {
-            targetParentId = targetFolder.Id;
-            var subName = SanitizeFileName(targetFolder.Name);
-            targetDirectory = Path.Combine(sessionsDirectory, subName);
-            if (!Directory.Exists(targetDirectory))
-            {
-                Directory.CreateDirectory(targetDirectory);
-            }
-        }
+            error = "Cannot save session directly in the root Sessions folder. Please select a subfolder."
+        });
+    }
+
+    var targetFolder = allItems.FirstOrDefault(x => x.Id == targetFolderId && x.Type == "Folder");
+    if (targetFolder == null)
+    {
+        return Results.BadRequest(new
+        {
+            error = "Selected destination folder not found."
+        });
+    }
+
+    var targetParentId = targetFolder.Id;
+    var subName = SanitizeFileName(targetFolder.Name);
+    var targetDirectory = Path.Combine(sessionsDirectory, subName);
+    if (!Directory.Exists(targetDirectory))
+    {
+        Directory.CreateDirectory(targetDirectory);
     }
 
     // =========================================================

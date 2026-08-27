@@ -2478,15 +2478,18 @@ let vaultModalRootItem = null;
 let vaultModalSearchTerm = '';
 
 function updateVaultModalBreadcrumb() {
-    const titleInput = document.getElementById("vaultExportSessionTitle");
+    const titleEl = document.getElementById("vaultExportSessionTitle");
     const pathEl = document.getElementById("vaultExportSelectedPath");
     if (!pathEl) return;
-    const title = (titleInput?.value || "").trim() || "Untitled";
+    const title = (titleEl ? (titleEl.textContent || titleEl.value || "") : "").trim() || "Untitled";
+    let fullPath = "";
     if (vaultModalSelectedFolderId && vaultModalSelectedFolderName) {
-        pathEl.textContent = `Sessions / ${vaultModalSelectedFolderName} / ${title}`;
+        fullPath = `Sessions / ${vaultModalSelectedFolderName} / ${title}`;
     } else {
-        pathEl.textContent = `Sessions / ${title}`;
+        fullPath = `Sessions / ${title}`;
     }
+    pathEl.textContent = fullPath;
+    pathEl.title = fullPath;
 }
 
 async function loadVaultModalData() {
@@ -2511,6 +2514,15 @@ async function loadVaultModalData() {
         vaultModalRootItem = { id: 0, name: "Sessions", type: "Folder", parentId: 0, myRef: "", attachedBy: "System", attachedOn: "" };
     }
 
+    // Auto-select first child folder if none currently selected
+    const rootId = vaultModalRootItem.id;
+    const childFolders = vaultModalItems.filter(x => x.parentId === rootId && x.type === "Folder");
+    if ((!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId) && childFolders.length > 0) {
+        vaultModalSelectedFolderId = childFolders[0].id;
+        vaultModalSelectedFolderName = childFolders[0].name;
+    }
+
+    updateVaultModalBreadcrumb();
     renderVaultModalTable();
 }
 
@@ -2565,10 +2577,9 @@ function renderVaultModalTable() {
         </div>
     `;
 
-    // 1. Root "Sessions" Row
-    const isRootSelected = (!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId);
+    // 1. Root "Sessions" Row (NOT selectable as destination - cannot store sessions directly in root)
     html += `
-        <tr class="vault-root-row cursor-pointer hover:bg-slate-50 transition-colors ${isRootSelected ? 'vault-radio-selected' : ''}" data-folder-id="${rootId}" data-folder-name="">
+        <tr class="vault-root-row cursor-default hover:bg-slate-50 transition-colors" data-folder-id="${rootId}">
             <td>
                 <div class="fileRepo-titleCell fileRepo-indent0" style="display:flex;align-items:center;gap:4px;">
                     <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;color:${rootColor};">
@@ -2631,24 +2642,14 @@ function renderVaultModalTable() {
 
     tbody.innerHTML = html;
 
-    // Attach row click listeners
-    tbody.querySelectorAll(".vault-root-row").forEach(row => {
-        row.addEventListener("click", () => {
-            vaultModalSelectedFolderId = vaultModalRootItem.id;
-            vaultModalSelectedFolderName = "";
-            tbody.querySelectorAll(".vault-root-row, .vault-folder-row").forEach(r => r.classList.remove("vault-radio-selected"));
-            row.classList.add("vault-radio-selected");
-            updateVaultModalBreadcrumb();
-        });
-    });
-
+    // Attach row click listeners ONLY to child folders (Sessions root is not selectable)
     tbody.querySelectorAll(".vault-folder-row").forEach(row => {
         row.addEventListener("click", () => {
             const fId = parseInt(row.getAttribute("data-folder-id"), 10);
             const fName = row.getAttribute("data-folder-name") || "";
             vaultModalSelectedFolderId = fId;
             vaultModalSelectedFolderName = fName;
-            tbody.querySelectorAll(".vault-root-row, .vault-folder-row").forEach(r => r.classList.remove("vault-radio-selected"));
+            tbody.querySelectorAll(".vault-folder-row").forEach(r => r.classList.remove("vault-radio-selected"));
             row.classList.add("vault-radio-selected");
             updateVaultModalBreadcrumb();
         });
@@ -2702,13 +2703,15 @@ function showExportSessionConfirmation(sessionId) {
     vaultModalSearchTerm = "";
 
     const session = (typeof sessions !== "undefined" && Array.isArray(sessions)) ? sessions.find(s => s.id === sessionId) : null;
-    const titleInput = document.getElementById("vaultExportSessionTitle");
+    const titleEl = document.getElementById("vaultExportSessionTitle");
     const descInput = document.getElementById("vaultExportSessionDesc");
     const searchInput = document.getElementById("vaultExportSearch");
     const modal = document.getElementById("exportSessionConfirmModal");
 
-    if (titleInput) {
-        titleInput.value = session ? (session.title || "Untitled Session") : "Untitled Session";
+    const sessionTitle = session ? (session.title || "Untitled Session") : "Untitled Session";
+    if (titleEl) {
+        titleEl.textContent = sessionTitle;
+        titleEl.title = sessionTitle;
     }
     if (descInput) {
         descInput.value = "";
@@ -2894,8 +2897,21 @@ function initVaultExportModalEvents() {
             return;
         }
 
+        const rootId = vaultModalRootItem ? vaultModalRootItem.id : 0;
+        if (!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId) {
+            const childFolders = (vaultModalItems || []).filter(x => x.parentId === rootId && x.type === "Folder");
+            if (childFolders.length === 0) {
+                alert("Cannot save directly in the root Sessions folder. Please create a folder first using '+ Create New Folder'.");
+                openVaultCreateFolderSubmodal();
+            } else {
+                alert("Cannot save directly in the root Sessions folder. Please select a subfolder.");
+            }
+            return;
+        }
+
         const sessionId = vaultModalSessionId;
-        const title = (document.getElementById("vaultExportSessionTitle")?.value || "").trim();
+        const titleEl = document.getElementById("vaultExportSessionTitle");
+        const title = (titleEl ? (titleEl.textContent || titleEl.value || "") : "").trim();
         const desc = (document.getElementById("vaultExportSessionDesc")?.value || "").trim();
         const targetFolderId = vaultModalSelectedFolderId;
 

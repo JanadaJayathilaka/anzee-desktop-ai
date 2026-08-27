@@ -2642,6 +2642,18 @@ function renderVaultModalTable() {
         `;
     });
 
+    // Filler row to ensure vertical borders stretch full height to the bottom
+    html += `
+        <tr class="vault-filler-row">
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+        </tr>
+    `;
+
     tbody.innerHTML = html;
 
     // Attach row click listeners ONLY to child folders (Sessions root is not selectable)

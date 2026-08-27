@@ -321,6 +321,20 @@ function fileRepoRenderTable(searchTerm) {
     }
 
     tree.forEach(root => renderNode(root, true));
+
+    // Filler row to ensure vertical borders stretch full height to the bottom
+    const fillerRow = document.createElement('tr');
+    fillerRow.className = 'fileRepo-fillerRow';
+    fillerRow.innerHTML = `
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+    `;
+    tbody.appendChild(fillerRow);
 }
 
 // ──────────────────────────────────────────────────────────────

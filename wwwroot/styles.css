@@ -1052,9 +1052,6 @@ body:not(.data-bank-standalone) #modFileRepository {
     border: 1px solid #d1d5db;
     border-radius: 12px;
     background-color: #ffffff;
-    background-image: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
-    background-repeat: no-repeat;
-    background-size: 100% 43px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
@@ -1083,6 +1080,7 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-table {
     width: 100%;
     min-width: 100%;
+    height: 100%;
     border-collapse: separate;
     border-spacing: 0;
     font-size: 12px;
@@ -1095,14 +1093,11 @@ body:not(.data-bank-standalone) #modFileRepository {
     color: #1e293b;
     font-weight: 600;
     padding: 12px 14px;
-    border-bottom: 1px solid #cbd5e1;
-    border-right: none;
-    border-top: none;
-    border-left: none;
+    border: none !important;
     position: sticky;
     top: 0;
     z-index: 10;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.08);
+    box-shadow: none !important;
 }
 
 .fileRepo-table th:first-child {
@@ -1111,7 +1106,7 @@ body:not(.data-bank-standalone) #modFileRepository {
 
 .fileRepo-table th:last-child {
     border-top-right-radius: 11px;
-    border-right: none;
+    border-right: none !important;
 }
 
 .fileRepo-table td {
@@ -1130,15 +1125,41 @@ body:not(.data-bank-standalone) #modFileRepository {
 /* All tbody rows are hidden by default; only .fileRepo-visible ones show */
 .fileRepo-table tbody tr {
     display: none;
+    height: 1px;
 }
 
 .fileRepo-table tbody tr.fileRepo-visible {
     display: table-row;
 }
 
+.fileRepo-table tbody tr.fileRepo-fillerRow {
+    display: table-row !important;
+    height: auto !important;
+    background: transparent !important;
+    pointer-events: none;
+}
+
+.fileRepo-table tbody tr.fileRepo-fillerRow:hover {
+    background-color: transparent !important;
+}
+
+.fileRepo-table tbody tr.fileRepo-fillerRow td {
+    padding: 0;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: none;
+    border-top: none;
+    border-left: none;
+    height: 100%;
+}
+
+.fileRepo-table tbody tr.fileRepo-fillerRow td:last-child {
+    border-right: none;
+}
+
 /* thead rows always visible */
 .fileRepo-table thead tr {
     display: table-row;
+    height: 1px;
 }
 
 .fileRepo-table tr:hover {
@@ -1380,6 +1401,7 @@ body:not(.data-bank-standalone) #modFileRepository {
 #vaultExportTable {
     width: 100%;
     min-width: 100%;
+    height: 100%;
     border-collapse: separate;
     border-spacing: 0;
     font-size: 13px;
@@ -1393,13 +1415,11 @@ body:not(.data-bank-standalone) #modFileRepository {
     font-weight: 600;
     font-size: 13px;
     padding: 13px 16px;
-    border-bottom: 1px solid #cbd5e1;
-    border-right: 1px solid #cbd5e1;
-    border-top: none;
-    border-left: none;
+    border: none !important;
     position: sticky;
     top: 0;
     z-index: 10;
+    box-shadow: none !important;
 }
 
 #vaultExportTable thead th:first-child {
@@ -1413,7 +1433,32 @@ body:not(.data-bank-standalone) #modFileRepository {
 
 #vaultExportTable tbody tr {
     display: table-row;
+    height: 1px;
     transition: background-color 0.15s ease;
+}
+
+#vaultExportTable tbody tr.vault-filler-row {
+    display: table-row !important;
+    height: auto !important;
+    background: transparent !important;
+    pointer-events: none;
+}
+
+#vaultExportTable tbody tr.vault-filler-row:hover {
+    background-color: transparent !important;
+}
+
+#vaultExportTable tbody tr.vault-filler-row td {
+    padding: 0;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: none;
+    border-top: none;
+    border-left: none;
+    height: 100%;
+}
+
+#vaultExportTable tbody tr.vault-filler-row td:last-child {
+    border-right: none !important;
 }
 
 #vaultExportTable tbody tr:hover {

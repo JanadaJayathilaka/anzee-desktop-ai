@@ -2517,6 +2517,7 @@ async function loadVaultModalData() {
     // Auto-select first child folder if none currently selected
     const rootId = vaultModalRootItem.id;
     const childFolders = vaultModalItems.filter(x => x.parentId === rootId && x.type === "Folder");
+    childFolders.sort((a, b) => (b.id || 0) - (a.id || 0));
     if ((!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId) && childFolders.length > 0) {
         vaultModalSelectedFolderId = childFolders[0].id;
         vaultModalSelectedFolderName = childFolders[0].name;
@@ -2532,6 +2533,7 @@ function renderVaultModalTable() {
 
     const rootId = vaultModalRootItem.id;
     const childFolders = vaultModalItems.filter(x => x.parentId === rootId && x.type === "Folder");
+    childFolders.sort((a, b) => (b.id || 0) - (a.id || 0));
 
     // Calculate recursive sizes for child folders
     function calculateFolderSize(folderId) {
@@ -2558,14 +2560,14 @@ function renderVaultModalTable() {
         }
     }
 
-    // Apply search filter
+    // Apply search filter (match ANY argument separated by ++)
     const terms = vaultModalSearchTerm.split("++").map(t => t.trim().toLowerCase()).filter(Boolean);
     const filteredFolders = childFolders.filter(folder => {
         if (terms.length === 0) return true;
         const name = (folder.name || "").toLowerCase();
         const desc = (folder.myRef || "").toLowerCase();
         const creator = (folder.attachedBy || "").toLowerCase();
-        return terms.every(term => name.includes(term) || desc.includes(term) || creator.includes(term));
+        return terms.some(term => name.includes(term) || desc.includes(term) || creator.includes(term));
     });
 
     let html = "";
@@ -2696,6 +2698,28 @@ function closeVaultCreateFolderSubmodal() {
     if (subModal) subModal.classList.add("hidden");
 }
 
+function setVaultDescErrorState(hasError) {
+    const descInput = document.getElementById("vaultExportSessionDesc");
+    const descError = document.getElementById("vaultExportDescError");
+    if (!descInput) return;
+
+    if (hasError) {
+        descInput.classList.add("vault-input-error");
+        descInput.classList.remove("border-slate-300", "focus:border-blue-500", "focus:ring-blue-500");
+        descInput.classList.add("border-red-500", "focus:border-red-500", "focus:ring-red-500");
+        if (descError) {
+            descError.classList.remove("hidden");
+        }
+    } else {
+        descInput.classList.remove("vault-input-error");
+        descInput.classList.remove("border-red-500", "focus:border-red-500", "focus:ring-red-500");
+        descInput.classList.add("border-slate-300", "focus:border-blue-500", "focus:ring-blue-500");
+        if (descError) {
+            descError.classList.add("hidden");
+        }
+    }
+}
+
 function showExportSessionConfirmation(sessionId) {
     vaultModalSessionId = sessionId;
     vaultModalSelectedFolderId = 0;
@@ -2716,6 +2740,7 @@ function showExportSessionConfirmation(sessionId) {
     if (descInput) {
         descInput.value = "";
     }
+    setVaultDescErrorState(false);
     if (searchInput) {
         searchInput.value = "";
     }
@@ -2736,6 +2761,7 @@ function closeExportSessionConfirmation() {
     if (modal) {
         modal.classList.add("hidden");
     }
+    setVaultDescErrorState(false);
     closeVaultCreateFolderSubmodal();
 }
 
@@ -2810,6 +2836,36 @@ function initVaultExportModalEvents() {
         vaultModalSearchTerm = e.target.value;
         renderVaultModalTable();
     });
+
+    // Description input events for validation and tooltip
+    const descInput = document.getElementById("vaultExportSessionDesc");
+    const descTooltip = document.getElementById("vaultExportDescTooltip");
+    const descLabel = document.querySelector('label[for="vaultExportSessionDesc"]');
+
+    if (descInput) {
+        descInput.addEventListener("input", (e) => {
+            const val = (e.target.value || "").trim();
+            if (val.length > 0 && val.length < 3) {
+                setVaultDescErrorState(true);
+            } else {
+                setVaultDescErrorState(false);
+            }
+        });
+
+        descInput.addEventListener("blur", (e) => {
+            const val = (e.target.value || "").trim();
+            if (val.length > 0 && val.length < 3) {
+                setVaultDescErrorState(true);
+            } else {
+                setVaultDescErrorState(false);
+            }
+        });
+    }
+
+    if (descTooltip && descLabel) {
+        descLabel.addEventListener("mouseenter", () => descTooltip.classList.add("active"));
+        descLabel.addEventListener("mouseleave", () => descTooltip.classList.remove("active"));
+    }
 
     // Close & Cancel buttons
     document.getElementById("cancelExportSessionBtn")?.addEventListener("click", () => {
@@ -2897,6 +2953,15 @@ function initVaultExportModalEvents() {
             return;
         }
 
+        const descInput = document.getElementById("vaultExportSessionDesc");
+        const desc = (descInput?.value || "").trim();
+
+        if (desc.length > 0 && desc.length < 3) {
+            setVaultDescErrorState(true);
+            descInput?.focus();
+            return;
+        }
+
         const rootId = vaultModalRootItem ? vaultModalRootItem.id : 0;
         if (!vaultModalSelectedFolderId || vaultModalSelectedFolderId === rootId) {
             const childFolders = (vaultModalItems || []).filter(x => x.parentId === rootId && x.type === "Folder");
@@ -2912,7 +2977,6 @@ function initVaultExportModalEvents() {
         const sessionId = vaultModalSessionId;
         const titleEl = document.getElementById("vaultExportSessionTitle");
         const title = (titleEl ? (titleEl.textContent || titleEl.value || "") : "").trim();
-        const desc = (document.getElementById("vaultExportSessionDesc")?.value || "").trim();
         const targetFolderId = vaultModalSelectedFolderId;
 
         await exportSessionById(sessionId, targetFolderId, title, desc);

@@ -34,8 +34,9 @@
             <div class="fileRepo-subHeader">
                 <div class="fileRepo-searchWrap">
                     <i class="material-icons fileRepo-searchIcon">search</i>
-                    <input class="fileRepo-searchInput" maxlength="40" id="tFileRepositoryGridSearch" type="text"
-                        placeholder="Search multiple arguments with ++" />
+                    <input class="fileRepo-searchInput" id="tFileRepositoryGridSearch" type="text"
+                        placeholder="Select multiple arguments with ++"
+                        oninput="fileRepoOnSearch(this.value)" />
                 </div>
             </div>
 

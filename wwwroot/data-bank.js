@@ -150,6 +150,15 @@ function buildTree(items) {
     }
     roots.forEach(r => calculateSize(r));
 
+    // Sort children descending by ID (newest first)
+    function sortChildren(node) {
+        if (node.children && node.children.length > 0) {
+            node.children.sort((a, b) => (b.id || 0) - (a.id || 0));
+            node.children.forEach(sortChildren);
+        }
+    }
+    roots.forEach(r => sortChildren(r));
+
     return roots;
 }
 
@@ -171,14 +180,71 @@ async function fileRepoLoadFromServer() {
 // ──────────────────────────────────────────────────────────────
 // Render
 // ──────────────────────────────────────────────────────────────
-function fileRepoRenderTable() {
+function fileRepoOnSearch(val) {
+    fileRepoRenderTable(val);
+}
+window.fileRepoOnSearch = fileRepoOnSearch;
+
+function fileRepoRenderTable(searchTerm) {
     const tbody = document.getElementById('fileRepoTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
 
     const tree = buildTree(fileRepoData);
+    const searchInput = document.getElementById('tFileRepositoryGridSearch');
+    const rawSearch = (searchTerm !== undefined ? searchTerm : (searchInput ? searchInput.value : '')).toLowerCase().trim();
+    const terms = rawSearch.split('++').map(t => t.trim()).filter(Boolean);
+
+    const matchingNodeIds = new Set();
+    const visibleNodeIds = new Set();
+
+    if (terms.length > 0) {
+        function checkMatch(node) {
+            const name = (node.name || '').toLowerCase();
+            const desc = (node.myRef || '').toLowerCase();
+            const creator = (node.attachedBy || '').toLowerCase();
+            const ext = (node.fileExtension || '').toLowerCase();
+            const fullText = `${name} ${desc} ${creator} ${ext}`;
+
+            const isMatch = terms.some(term => fullText.includes(term));
+            if (isMatch) {
+                matchingNodeIds.add(node.id);
+                function addAllDescendants(n) {
+                    visibleNodeIds.add(n.id);
+                    if (n.children && n.children.length > 0) {
+                        n.children.forEach(addAllDescendants);
+                    }
+                }
+                addAllDescendants(node);
+            }
+
+            let childMatched = false;
+            if (node.children && node.children.length > 0) {
+                node.children.forEach(child => {
+                    if (checkMatch(child)) childMatched = true;
+                });
+            }
+
+            if (isMatch || childMatched) {
+                visibleNodeIds.add(node.id);
+                return true;
+            }
+            return false;
+        }
+
+        tree.forEach(root => {
+            visibleNodeIds.add(root.id);
+            if (root.children) {
+                root.children.forEach(child => checkMatch(child));
+            }
+        });
+    }
 
     function renderNode(node, visible) {
+        if (terms.length > 0 && !visibleNodeIds.has(node.id)) {
+            return;
+        }
+
         const isFolder = node.type === 'Folder';
         const indentClass = `fileRepo-indent${Math.min(node.level, 4)}`;
 
@@ -186,7 +252,7 @@ function fileRepoRenderTable() {
         const colorLevel = isFolder ? node.level : node.parentLevel;
         const itemColor = getLevelColor(colorLevel);
         const isRoot = (node.parentId === 0);
-        const isExpanded = expandedState[node.id] !== false;
+        const isExpanded = terms.length > 0 ? true : (expandedState[node.id] !== false);
         const canRestore = !isFolder && (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1');
 
         const row = document.createElement('tr');
@@ -737,8 +803,10 @@ function downloadDataBankFile(itemId) {
 // Event Listeners
 // ──────────────────────────────────────────────────────────────
 function fileRepoInitializeEventListeners() {
+    const searchInput = document.getElementById('tFileRepositoryGridSearch');
+    if (!searchInput) return;
 
-      if (fileRepoListenersInitialized) return;
+    if (fileRepoListenersInitialized) return;
     fileRepoListenersInitialized = true;
 
   
@@ -772,14 +840,9 @@ function fileRepoInitializeEventListeners() {
         });
     }
 
-    const searchInput = document.getElementById('tFileRepositoryGridSearch');
     if (searchInput) {
         searchInput.addEventListener('input', function (e) {
-            const term = e.target.value.toLowerCase().trim();
-            if (!term) { fileRepoRenderTable(); return; }
-            document.querySelectorAll('#fileRepoTableBody tr').forEach(row => {
-                row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
-            });
+            fileRepoRenderTable(e.target.value);
         });
     }
 
@@ -940,6 +1003,9 @@ async function openDataBank() {
         return;
 
     modal.style.display = 'flex';
+
+    const searchInput = document.getElementById('tFileRepositoryGridSearch');
+    if (searchInput) searchInput.value = '';
 
     await fileRepoLoadFromServer();
 

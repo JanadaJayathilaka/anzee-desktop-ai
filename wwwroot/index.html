@@ -667,10 +667,20 @@ If a point has already been made, do not repeat it.
                     </div>
 
                     <!-- Description Input -->
-                    <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1.5 ml-[6px]">Description</label>
+                    <div class="relative">
+                        <div class="vault-desc-label-wrapper relative inline-block">
+                            <!-- Black Rectangle Tooltip (Above Description Label) -->
+                            <div id="vaultExportDescTooltip" class="vault-desc-tooltip" role="tooltip">
+                                The description must be at least 3 characters.
+                            </div>
+                            <label for="vaultExportSessionDesc" class="block text-xs font-medium text-slate-700 mb-1.5 ml-[6px] cursor-help">Description</label>
+                        </div>
                         <input type="text" id="vaultExportSessionDesc" placeholder=""
-                            class="w-full text-xs font-normal text-slate-800 border border-slate-300 rounded-lg px-3 py-2 bg-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm" />
+                            class="w-full text-xs font-normal text-slate-800 border border-slate-300 rounded-lg px-3 py-2 bg-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm transition-colors" />
+                        <!-- Red Color Error Message (Below Description) -->
+                        <div id="vaultExportDescError" class="vault-desc-error hidden">
+                            The description must be at least 3 characters.
+                        </div>
                     </div>
 
                     <!-- Spacing A -->
@@ -898,7 +908,7 @@ If a point has already been made, do not repeat it.
 
     <script src="/movable-popup.js"></script>
     <script src="/chat-new.js?v=2"></script>
-    <script src="/data-bank.js?v=2"></script>
+    <script src="/data-bank.js?v=4"></script>
 
 </body>
 

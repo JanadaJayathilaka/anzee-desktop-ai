@@ -1,0 +1,102 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Chat Export</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/csharp.min.js"></script>
+
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .chat-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+
+        .chat-header {
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+
+        .user-bubble {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+        }
+
+        .ai-bubble {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        pre code {
+            border-radius: 8px;
+            padding: 12px !important;
+            font-size: 13px;
+        }
+
+        .meta-text {
+            font-size: 12px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h1 class="text-2xl font-bold text-slate-800">The longest river in Sri Lanka and highest mountain in world</h1>
+            <div class="text-xs text-slate-500 mt-2">
+                Exported on 2026-08-27 08:19:35
+            </div>
+        </div>
+        <div class="user-bubble">
+            <div class="meta-text font-semibold mb-1 text-blue-600">You</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">&lt;p&gt;What is the longest river in sri lanka and highest mountain in world&lt;/p&gt;</div>
+        </div>
+        <div class="ai-bubble">
+            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant (Llama-3.2-3B)</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">To answer your question, I&#39;ll break it down into two parts.
+
+The longest river in Sri Lanka is the Gal Oya River, which is approximately 225 kilometers (140 miles) long. However, I couldn&#39;t find any information confirming this. Let me check the knowledge base and uploaded documents for more information.
+
+I was unable to find any relevant information confirming the longest river in Sri Lanka. However, I can suggest that the longest river in Sri Lanka is the Gal Oya River, and further research or confirmation would be needed.
+
+Regarding the highest mountain in the world, I found that the highest mountain in the world is Mount Everest, located in the Himalayas on the border between Nepal and Tibet, China. Its elevation is 8,848 meters (29,029 feet) above sea level.
+
+If you&#39;d like more information on either of these topics or further clarification, please let me know.</div>
+        </div>
+        <div class="ai-bubble">
+            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant (tinyllama-1.1b)</div>
+            <div class="text-slate-800 text-sm whitespace-pre-wrap">The longest river in Srilanka is the Mahaweli River, which flows through the Mahaweli-Ruwanveli-Mahaweli Ganga river valley system. The highest mountain in the world is Mount Everest, which stands at an elevation of 29,009 feet.</div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('pre code').forEach((block) => {
+                hljs.highlightElement(block);
+            });
+        });
+    </script>
+</body>
+</html>

@@ -2161,6 +2161,19 @@ function showSessionNotification(message, isError = false, durationMs = 3000) {
 
   document.body.appendChild(toast);
 
+  let dismissed = false;
+  const dismissToast = () => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(autoHideTimer);
+    toast.classList.remove("fileRepo-toast-show");
+    setTimeout(() => {
+      toast.remove();
+    }, 300);
+  };
+
+  toast.addEventListener("mouseenter", dismissToast);
+
   setTimeout(() => {
     toast.classList.add("fileRepo-toast-show");
 
@@ -2171,13 +2184,7 @@ function showSessionNotification(message, isError = false, durationMs = 3000) {
     }
   }, 20);
 
-  setTimeout(() => {
-    toast.classList.remove("fileRepo-toast-show");
-
-    setTimeout(() => {
-      toast.remove();
-    }, 300);
-  }, durationMs);
+  const autoHideTimer = setTimeout(dismissToast, durationMs);
 }
 
 // -----------------------------------------------------

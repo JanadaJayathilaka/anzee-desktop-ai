@@ -289,7 +289,7 @@ function fileRepoRenderTable(searchTerm) {
         const isRoot = (node.parentId === 0);
         const isExpanded = terms.length > 0 ? true : (expandedState[node.id] !== false);
         const isRestoring = inFlightRestores.has(node.id);
-        const canRestore = !isFolder && 
+        const canRestore = !isFolder &&
             (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1' || node.fileExtension === '.html' || /Exported session/i.test(node.myRef || '')) &&
             !isRestoring;
         const cleanDesc = fileRepoCleanDescription(node.myRef).trim();
@@ -427,7 +427,7 @@ function fileRepoOpenAddModal(parentId = null) {
 
     const modalSubtitle = document.getElementById('fileRepoModalSubtitle');
     if (modalSubtitle) {
-        modalSubtitle.textContent = 'Create a folder in the session vault';
+        modalSubtitle.textContent = 'Create a folder in the Conversation vault';
         modalSubtitle.style.display = 'block';
     }
 
@@ -860,7 +860,7 @@ async function fileRepoRestoreItem(itemId) {
                             description: fileRepoCleanDescription(item.myRef)
                         })
                     });
-                } catch (e) {}
+                } catch (e) { }
             }
 
             const response = await fetch(
@@ -887,7 +887,7 @@ async function fileRepoRestoreItem(itemId) {
             // Remove from Session Vault upon restore
             try {
                 await fetch(`/api/databank/items/${itemId}`, { method: 'DELETE' });
-            } catch (e) {}
+            } catch (e) { }
         }
 
         // Ensure restored session title and description are synced
@@ -901,7 +901,7 @@ async function fileRepoRestoreItem(itemId) {
                         description: fileRepoCleanDescription(item.myRef)
                     })
                 });
-            } catch (e) {}
+            } catch (e) { }
         }
 
         // Reload sessions & Data Bank

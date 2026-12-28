@@ -1,0 +1,66 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build output
+bin/
+obj/
+
+# Publish output
+publish/
+pub/
+output/
+
+# Logs
+*.log
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Runtime & user data folders
+Data/
+DataBank/
+Sessions/
+TestEvidence/
+
+# Local AI Models
+Models/**/*.gguf
+*.gguf
+
+# Title Generator
+TitleGenerator/
+
+# llama.cpp binaries & runtime settings
+engine/
+engine-settings.json
+
+# Redistributables & installers
+redist/*.exe
+Output/
+*.exe
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Node (if used later)
+node_modules/
+
+# Temporary files
+*.tmp
+*.cache
+
+appsettings.json
+
+# Server production credentials & PM2 config (DO NOT COMMIT)
+server/ecosystem.config.js
+ecosystem.config.js
+*.env
+.env*
+!server/ecosystem.config.example.js

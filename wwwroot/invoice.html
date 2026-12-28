@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Order Invoice — Anzee Desktop</title>
+  <meta name="description" content="Your Anzee® Desktop order invoice">
+  <script src="/window-size-limit.js"></script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Montserrat', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f8fafc;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+
+      body {
+        background: white;
+        padding: 0;
+      }
+
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #e2e8f0 !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 flex flex-col min-h-screen p-4 md:p-8 w-full">
+
+  <div class="w-full max-w-4xl mx-auto flex flex-col">
+
+    <!-- Company Header -->
+    <div class="text-2xl md:text-3xl font-normal text-slate-800 mt-6 mb-10 tracking-tight">
+      Anzee<sup>®</sup> AI Desktop
+    </div>
+
+    <!-- Invoice Card -->
+    <div
+      class="print-card bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgba(0,0,0,0.04)] overflow-hidden">
+
+      <!-- Invoice Header (dark band) -->
+      <div class="bg-[#061d3c] px-8 py-6 flex justify-between items-start">
+        <div>
+          <p class="text-blue-200 text-[10px] font-bold uppercase tracking-widest mb-1">Purchase Invoice</p>
+          <h1 class="text-white text-xl font-bold tracking-tight">Anzee® Desktop</h1>
+          <p class="text-blue-300 text-xs font-medium mt-0.5">Private. Local. Personal — Standalone Desktop AI.</p>
+        </div>
+        <div class="text-right">
+          <span
+            class="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-bold bg-blue-900/60 text-blue-200 border border-blue-700/60">
+            V205
+          </span>
+          <p id="invoiceDateDisplay" class="text-blue-300 text-[11px] font-medium mt-2"></p>
+        </div>
+      </div>
+
+      <!-- ID Banner -->
+      <div class="bg-slate-50 border-b border-slate-100 px-8 py-4 flex flex-col sm:flex-row gap-4">
+        <div class="flex items-center gap-3 flex-1">
+          <div class="w-9 h-9 rounded-lg bg-blue-900/10 flex items-center justify-center shrink-0">
+            <span class="material-icons text-blue-900 text-[18px]">person</span>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Customer ID</p>
+            <p id="cusIdDisplay" class="text-[15px] font-bold text-blue-900 tracking-widest font-mono">—</p>
+          </div>
+        </div>
+        <div class="hidden sm:block w-px bg-slate-200 self-stretch"></div>
+        <div class="flex items-center gap-3 flex-1">
+          <div class="w-9 h-9 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
+            <span class="material-icons text-emerald-700 text-[18px]">receipt_long</span>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Order ID</p>
+            <p id="orderIdDisplay" class="text-[15px] font-bold text-emerald-700 tracking-widest font-mono">—</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Customer Info + Order Lines -->
+      <div class="px-8 py-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+
+        <!-- Left: Billed To -->
+        <div>
+          <h2 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Billed To</h2>
+          <div class="space-y-1.5">
+            <p id="billName" class="text-[13px] font-bold text-slate-800">—</p>
+            <p id="billEmail" class="text-[12px] text-slate-500 font-medium">—</p>
+            <p id="billPhone" class="text-[12px] text-slate-500 font-medium"></p>
+            <p id="billAddress" class="text-[12px] text-slate-500 font-medium"></p>
+            <p id="billCity" class="text-[12px] text-slate-500 font-medium"></p>
+          </div>
+        </div>
+
+        <!-- Right: Order Details -->
+        <div>
+          <h2 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Order Details</h2>
+          <div class="space-y-2">
+            <div class="flex justify-between text-[12.5px]">
+              <span class="text-slate-500 font-medium">Product</span>
+              <span class="font-semibold text-slate-800">Anzee® AI Desktop App</span>
+            </div>
+            <div class="flex justify-between text-[12.5px]">
+              <span class="text-slate-500 font-medium">Quantity</span>
+              <span id="detailQty" class="font-semibold text-slate-800">1</span>
+            </div>
+            <div class="flex justify-between text-[12.5px]">
+              <span class="text-slate-500 font-medium">AI Engines</span>
+              <span id="detailEngines" class="font-semibold text-slate-800">—</span>
+            </div>
+            <div class="flex justify-between text-[12.5px]">
+              <span class="text-slate-500 font-medium">Operating System</span>
+              <span id="detailOs" class="font-semibold text-slate-800">—</span>
+            </div>
+            <div id="detailPromoRow" class="flex justify-between text-[12.5px]" style="display:none !important">
+              <span class="text-slate-500 font-medium">Promo Code</span>
+              <span id="detailPromo" class="font-semibold text-emerald-600">—</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Pricing Table -->
+      <div class="mx-8 mb-6 rounded-xl border border-slate-100 bg-slate-50/50 overflow-hidden">
+        <div class="px-5 py-3 flex justify-between text-[12px] border-b border-slate-100">
+          <span class="text-slate-500 font-medium">Initial download — Desktop App</span>
+          <span class="font-semibold text-slate-800">$19.99</span>
+        </div>
+        <div class="px-5 py-3 flex justify-between text-[12px] border-b border-slate-100">
+          <span class="text-slate-500 font-medium">Private AI Engine Downloads <span id="engineCountBadge"
+              class="ml-1 text-[10px] bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded-full"></span></span>
+          <span id="engineCostDisplay" class="font-semibold text-slate-800">—</span>
+        </div>
+        <div id="promoLineRow" class="px-5 py-3 flex justify-between text-[12px] border-b border-slate-100"
+          style="display:none">
+          <span class="text-emerald-600 font-medium">Promo Code Discount</span>
+          <span class="font-semibold text-emerald-600">Applied</span>
+        </div>
+        <div class="px-5 py-4 flex justify-between bg-[#061d3c]/5">
+          <span class="text-[13px] font-bold text-slate-800">Total Amount</span>
+          <span id="totalDisplay" class="text-[15px] font-bold text-[#061d3c]">—</span>
+        </div>
+      </div>
+
+      <!-- Notice -->
+      <div class="mx-8 mb-6 flex items-start gap-2.5 bg-blue-50/60 border border-blue-100 rounded-lg px-4 py-3">
+        <span class="material-icons text-blue-600 text-[17px] mt-0.5 shrink-0">info_outline</span>
+        <p class="text-[11.5px] text-blue-700 font-medium leading-relaxed">
+          Payment is required to complete your order. Your customer ID and order ID are reserved. Records will be
+          permanently saved only after successful payment.
+        </p>
+      </div>
+
+      <!-- Footer Actions -->
+      <div
+        class="bg-gray-200 border-t border-slate-100 px-8 py-5 flex flex-col sm:flex-row justify-between items-center gap-4 no-print">
+        <button onclick="window.print()"
+          class="flex items-center gap-2 text-[12px] font-semibold text-slate-600 hover:text-slate-900 transition-colors">
+          <span class="material-icons text-[16px]">print</span>
+          Print Invoice
+        </button>
+
+        <div class="flex gap-3">
+          <a href="/register.html"
+            class="px-5 py-2.5 rounded-lg border border-slate-300 text-slate-600 text-sm font-semibold hover:bg-slate-100 transition-colors">
+            ← Back
+          </a>
+          <button id="proceedBtn"
+            class="bg-[#061d3c] hover:bg-[#1e3270] active:scale-[0.97] text-white px-8 py-2.5 font-semibold rounded-lg text-sm transition-all duration-200 shadow-sm hover:shadow-md flex items-center gap-2">
+            Proceed to Payment →
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+      (function () {
+        'use strict';
+
+        // ── Keepalive ping ──
+        var tabId = sessionStorage.getItem('tabId');
+        if (!tabId) {
+          tabId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2);
+          sessionStorage.setItem('tabId', tabId);
+        }
+        function sendInvPing() {
+          fetch('/api/ping?tabId=' + encodeURIComponent(tabId), { method: 'POST' }).catch(function () { });
+        }
+        sendInvPing(); // Immediate ping on page load
+        setInterval(sendInvPing, 5000);
+
+        function sendInvDisconnect() {
+          navigator.sendBeacon('/api/client-disconnected?tabId=' + encodeURIComponent(tabId));
+        }
+        window.addEventListener('pagehide', sendInvDisconnect);
+        window.addEventListener('beforeunload', sendInvDisconnect);
+        window.addEventListener('unload', sendInvDisconnect);
+
+        // ── Read IDs from URL or sessionStorage ──
+        const params = new URLSearchParams(window.location.search);
+        const tCusId = params.get('cusId') || sessionStorage.getItem('anzee_tCusId') || '—';
+        const tOrderId = params.get('orderId') || sessionStorage.getItem('anzee_tOrderId') || '—';
+
+        document.getElementById('cusIdDisplay').textContent = tCusId;
+        document.getElementById('orderIdDisplay').textContent = tOrderId;
+
+        // ── Invoice date ──
+        const now = new Date();
+        document.getElementById('invoiceDateDisplay').textContent =
+          now.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+        // ── Populate from sessionStorage regData ──
+        const raw = sessionStorage.getItem('anzee_regData');
+        if (raw) {
+          try {
+            const d = JSON.parse(raw);
+
+            setText('billName', (d.fName || '') + ' ' + (d.lName || ''));
+            setText('billEmail', d.email || '—');
+            setText('billPhone', d.phone ? '📞 ' + d.phone : '');
+
+            // Address
+            const addrParts = [d.street1, d.street2].filter(Boolean);
+            setText('billAddress', addrParts.join(', '));
+            const cityParts = [d.city, d.country, d.zip].filter(Boolean);
+            setText('billCity', cityParts.join(', '));
+
+            // Order details
+            setText('detailQty', d.qty || '1');
+            setText('detailEngines', d.engines ? d.engines + ' engine(s)' : '—');
+            setText('detailOs', d.os || '—');
+
+            // Promo
+            if (d.promo) {
+              setText('detailPromo', d.promo);
+              document.getElementById('detailPromoRow').style.removeProperty('display');
+              document.getElementById('promoLineRow').style.display = '';
+            }
+
+            // Pricing
+            const engines = parseInt(d.engines) || 1;
+            const engCost = engines * 1.99;
+            const total = 19.99 + engCost;
+
+            setText('engineCountBadge', 'x' + engines);
+            setText('engineCostDisplay', '$' + engCost.toFixed(2));
+            setText('totalDisplay', '$' + total.toFixed(2) + ' USD');
+
+          } catch (err) {
+            console.warn('Failed to parse regData:', err);
+          }
+        }
+
+        function setText(id, val) {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val;
+        }
+
+        // ── Proceed to Payment button ──
+        document.getElementById('proceedBtn').addEventListener('click', function () {
+          window.location.href = '/payment.html';
+        });
+      })();
+  </script>
+
+</body>
+
+</html>

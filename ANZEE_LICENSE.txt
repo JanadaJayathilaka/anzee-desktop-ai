@@ -1,0 +1,99 @@
+License Agreement – Terms and Conditions
+
+Anzee Private AI (hereinafter referred to as Private AI), the software application you are about to use or have already been exposed to, shall be governed by the terms, conditions and obligations described herein.
+
+General
+
+Parties to this agreement shall be Anzee, Inc. (the Licensor), a business entity registered in the State of California in the United States of America, and the Organization, in the capacity of an individual, a business or an institute, public or private, operating singly or collectively for profit or not for profit, and you, the User. The Organization has expressed an interest in utilizing Private AI for its Users. In retrospect, the Licensor has agreed to issue a predetermined number of Licenses to the Organization for use by its Users. You, upon your first Sign In to the Private AI application, shall become a Licensee to use Private AI as a User of the Organization, subject to the quota of Licenses allotted to the Organization and provisions of this agreement.
+
+This agreement shall be governed pursuant to laws of the State of California in the United States of America.
+
+Ownership & Usage
+
+The Licensor is the exclusive owner of Anzee Private AI software. You, as the Licensee, have the right to install and use this software during the term of the License, subject to stipulations mentioned herein.
+
+Private AI provides access to multiple AI search engines and AI-powered services through a single application interface. The Licensee acknowledges that such third-party services remain the property of their respective owners and are subject to their own terms, conditions and privacy policies.
+
+Contact Point
+
+The Contact Point at the Licensor shall be Anzee, Inc. at email address ap@anzee.com. The Contact Point at the Organization is the owner of the email address furnished to the Licensor to enable the first Sign In of Private AI, and is also referred to as the Administrator. This License grants the Administrator special authorities to Manage the copy of Private AI specific to the Organization. The Administrator is the first Licensee of the Organization, and agrees to convey to the Licensor in advance any change in name or email address of the Administrator, and never later than 24 hours of such change.
+
+Modifications & Notifications
+
+The Licensor may revise terms of this License or re-assign its rights under this agreement to another party, wholly or partially, with 30 days notice. Any such changes will be conveyed to the Administrator at the Organization to his/her email address on record, and the Administrator shall notify all of its Users Licensed to use Private AI for compliance of such changes. If the Organization or any Licensee disagrees with the new terms, the License to use Private AI by the Organization will be deactivated and the Licensor will issue a pro-rated refund of any monies paid in advance, where applicable.
+
+Transfer of Licenses by the Organization to another Organization requires prior approval of the Licensor, and must be initiated by the Administrator of the Organization.
+
+The Licensor reserves the right to add, modify or discontinue any integrated third-party AI service depending on availability, compatibility or operational requirements.
+
+Capacity Limitations
+
+Private AI is subject to technical limitations relating to supported operating systems, system resources, file sizes, network connectivity and usage restrictions imposed by integrated third-party AI service providers.
+
+All users agree to operate the application within the thresholds stipulated by the Licensor and the respective service providers. Limitations on requests, searches, file uploads and processing may vary between providers and may change without prior notice.
+
+Third-Party AI Services & Privacy
+
+Private AI provides access to multiple third-party AI search engines and AI-powered services through a unified application. The Licensor does not own or control all such services and cannot guarantee their continuous availability, accuracy or performance.
+
+Depending on the selected AI service and its configuration, prompts, search queries, uploaded files and other information supplied by the Licensee may be transmitted to third-party providers for processing. The handling and storage of such information shall be subject to the respective providers' privacy policies and terms of service.
+
+The Licensee acknowledges that AI-generated responses, search results and other content may contain inaccurate, incomplete or misleading information. The Licensee is responsible for verifying such information before relying upon or using it for any purpose.
+
+The Licensor shall not be responsible for the independent operations, data handling practices or service interruptions of third-party AI providers.
+
+Training and Support
+
+Training for Private AI is exclusively on-line. All technical support shall be by way of email directed to assist@anzee.com and will be dealt with on a case-by-case basis at the discretion of the Licensor, or by special arrangement between Licensor and the Organization.
+
+Support provided by the Licensor shall be limited to Private AI and its integrated features. Issues originating from third-party AI service providers may need to be addressed directly with the respective providers.
+
+Maintenance
+
+The Licensor will carry out repairs and build improvements to Private AI, which will be applied through software updates on a continuing basis. The Licensor may temporarily restrict access to the application for maintenance, upgrades, troubleshooting or emergency technical requirements.
+
+While the Licensor will endeavor to minimize interruptions, certain unpredictable technical situations may cause such interruptions to last beyond the customary maintenance period.
+
+Displays & Notifications
+
+The Licensor reserves the right to display on the face of the application operational messages and notifications pertaining to Private AI. Unless otherwise excluded by mutual arrangement, the Licensor has exclusive rights to display commercial advertisements and other messages during Private AI startup or on the face of the application, with or without sound.
+
+Copyright
+
+The design of the Private AI software, its navigation, integration methods and proprietary components are exclusive proprietary work of the Licensor protected by copyright laws of the United States of America, international copyright treaties and other intellectual property laws and treaties.
+
+You are not permitted to mimic, disassemble, de-compile or reverse engineer this software product or any of its components. Copyright provisions apply to documentation, graphics, interfaces and other gadgets and widgets supplied in the software.
+
+Third-party AI services, their names, logos, trademarks and underlying technologies remain the intellectual property of their respective owners.
+
+Obligations, Notices and Remedies
+
+The Licensee agrees not to lease or sublease this software for commercial purposes, directly or indirectly, without prior arrangement with the Licensor.
+
+The Licensor expressly states that Private AI is a general-purpose AI application and is not specifically designed or certified for use in industries of strategic importance, such as, but not limited to aerospace, medical, scientific, real-time communications, nuclear, navigation and similar industries likely to cause severe hazards or damage. The Licensee agrees not to rely solely on Private AI or AI-generated information for critical decisions in such industries.
+
+The Licensee agrees not to subject this software to excessive traffic or use it in any abusive, illegal or unethical manner. The Licensor retains the right to suspend this License without notice on detection of any disallowed activity until normal activity is restored, or revoke the License if Private AI is used in a manner detrimental to the Licensor.
+
+The Licensee shall not attempt to bypass restrictions, access controls or usage limitations imposed by the Licensor or integrated third-party AI service providers.
+
+The Licensor will, at various times, send alerts and directives to the Licensee via email or Private AI's internal notifications pertaining to the application. The Licensee agrees to comply with such alerts and directives within the time period stated in such communications or within three days of receipt, whichever comes first.
+
+The Organization agrees to ensure that all of its Users will use Private AI within the purview of this agreement.
+
+The Licensor, the Organization and the Licensee agree to convey any planned change of address, phone number or Contact Point name and email address to the other party 21 days prior to such a change.
+
+Liability & Damages
+
+The Licensor, in no event, shall be liable for any special, consequential, indirect or similar damages or any loss of profits, loss of data, loss of production or any loss of any kind as a result of using or not using the Licensor's Private AI.
+
+The Licensor shall not be responsible for inaccurate or misleading AI-generated content, third-party AI service interruptions or changes in third-party service policies. Any and all liability by the Licensor is explicitly excluded to the extent permitted by applicable law. In no event shall the Licensor's liability exceed the total monetary amount the Licensee paid to the Licensor.
+
+Subscription
+
+Continued use of Private AI after the trial period is subject to a monthly subscription already notified to the Administrator of the Licensee, and is payable in advance. If the Organization remains active, at the beginning of every month Anzee will bill the Administrator by email. Unpaid accounts are subject to deactivation.
+
+Reinstatement of an account will be at Anzee's discretion, on payment of unpaid dues and a reactivation fee.
+
+Any subscriptions or payments made directly to third-party AI service providers shall be governed by the respective providers' payment terms and shall remain separate from the subscription payable to the Licensor, unless otherwise agreed in writing.
+
+End

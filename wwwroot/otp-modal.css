@@ -1,0 +1,389 @@
+/* ── Modern Split-Card OTP Verification Modal ── */
+.otp-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 22, 44, 0.65);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 999999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.otp-modal-backdrop.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.otp-modal-card {
+    background: #ffffff;
+    width: 100%;
+    max-width: 650px;
+    min-height: 330px;
+    border-radius: 18px;
+    box-shadow: 0 25px 50px -12px rgba(11, 22, 44, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: row;
+    overflow: hidden;
+    position: relative;
+    transform: translateY(14px) scale(0.97);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+}
+
+.otp-modal-backdrop.active .otp-modal-card {
+    transform: translateY(0) scale(1);
+}
+
+/* ── Left Sidebar (Dark Navy) ── */
+.otp-left-panel {
+    background: #081a36;
+    width: 38%;
+    min-width: 230px;
+    padding: 36px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    color: #ffffff;
+    box-sizing: border-box;
+}
+
+.otp-shield-icon {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    color: #ffffff;
+}
+
+.otp-shield-icon svg {
+    width: 36px;
+    height: 36px;
+}
+
+.otp-left-title {
+    font-size: 23px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.25;
+    margin: 0 0 24px 0;
+    letter-spacing: -0.3px;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.otp-left-desc {
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.55;
+    margin: 0;
+    font-weight: 400;
+    font-family: 'Montserrat', sans-serif;
+}
+
+/* ── Right Content (White) ── */
+.otp-right-panel {
+    flex: 1;
+    background: #ffffff;
+    padding: 28px 32px 24px 32px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+}
+
+.otp-close-btn {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: transparent;
+    border: none;
+    color: #272a2e;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+}
+
+.otp-close-btn:hover {
+    color: #475569;
+    background: #f1f5f9;
+}
+
+.otp-right-title {
+    font-size: 20px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 4px 0;
+    letter-spacing: -0.3px;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.otp-sent-to-text {
+    font-size: 13px;
+    color: #64748b;
+    margin: 0 0 22px 0;
+    font-family: 'Montserrat', sans-serif;
+    line-height: 1.4;
+}
+
+.otp-sent-to-text strong {
+    color: #081a36;
+    font-weight: 700;
+}
+
+/* ── 6 Digit Buckets ── */
+.otp-digit-group {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.otp-digit-group.shake {
+    animation: otpShake 0.4s ease;
+}
+
+@keyframes otpShake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+}
+
+.otp-digit-input {
+    width: 44px;
+    height: 50px;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: #081a36;
+    background: #edf3fa;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    font-family: 'Montserrat', sans-serif;
+    outline: none;
+    transition: all 0.15s ease;
+    box-sizing: border-box;
+}
+
+.otp-digit-input:focus {
+    background: #ffffff;
+    border-color: #081a36;
+    box-shadow: 0 0 0 3px rgba(8, 26, 54, 0.12);
+}
+
+.otp-digit-input.has-value {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+
+/* Status message */
+.otp-status-msg {
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: center;
+    display: none;
+    margin: 0;
+    min-height: 0;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.otp-status-msg.error {
+    color: #dc2626;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.otp-status-msg.success {
+    color: #16a34a;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.otp-status-msg.info {
+    color: #5CA4DF;
+    display: block;
+    margin-bottom: 12px;
+}
+
+/* ── Verify Button ── */
+.otp-verify-btn {
+    width: 100%;
+    height: 48px;
+    background: #081a36;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: 'Montserrat', sans-serif;
+    border: none;
+    border-radius: 14px;
+    margin: 0;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 0.3px;
+    box-sizing: border-box;
+}
+
+/* Dimmed and frozen state (default / when not 6 digits / when expired) */
+.otp-verify-btn.dimmed,
+.otp-verify-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    background: #081a36;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+/* Alive state (when all 6 digits entered and countdown > 0) */
+.otp-verify-btn.alive:not(:disabled) {
+    opacity: 1;
+    cursor: pointer !important;
+    pointer-events: auto !important;
+    background: #081a36;
+    box-shadow: 0 4px 14px rgba(8, 26, 54, 0.25);
+}
+
+.otp-verify-btn.alive:not(:disabled):hover {
+    background: #11284d;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(8, 26, 54, 0.32);
+}
+
+.otp-verify-btn.alive:not(:disabled):active {
+    transform: translateY(0);
+}
+
+/* Spinner inside button */
+.otp-spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: #ffffff;
+    animation: otpSpin 0.7s linear infinite;
+    margin-right: 8px;
+}
+
+@keyframes otpSpin {
+    to { transform: rotate(360deg); }
+}
+
+/* ── Footer Row (Resend & Countdown aligned with Verify button border-radius end) ── */
+.otp-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 20px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.otp-resend-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: #5CA4DF;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'Montserrat', sans-serif;
+    line-height: 1;
+    transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.otp-resend-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    flex-shrink: 0;
+}
+
+/* Dimmed and frozen state (active while countdown > 0) */
+.otp-resend-btn.dimmed,
+.otp-resend-btn:disabled {
+    opacity: 0.38 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    color: #94a3b8 !important;
+    text-decoration: none !important;
+}
+
+/* Alive state (active only after countdown ends / reaches 00 00) */
+.otp-resend-btn.alive:not(:disabled) {
+    opacity: 1 !important;
+    cursor: pointer !important;
+    pointer-events: auto !important;
+    color: #5CA4DF !important;
+}
+
+.otp-resend-btn.alive:not(:disabled):hover {
+    color: #1d4ed8 !important;
+    text-decoration: underline !important;
+}
+
+.otp-countdown-display {
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'Montserrat', sans-serif;
+    color: #16a34a; /* Green by default */
+    letter-spacing: 0.1px;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    text-align: right;
+}
+
+.otp-countdown-display.expired {
+    color: #dc2626 !important; /* Red when reaches 00 00 */
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+    .otp-modal-card {
+        flex-direction: column;
+        max-width: 100%;
+    }
+    .otp-left-panel {
+        width: 100%;
+        min-width: unset;
+        padding: 24px;
+    }
+    .otp-shield-icon {
+        margin-bottom: 14px;
+    }
+    .otp-left-title {
+        margin-bottom: 12px;
+        font-size: 19px;
+    }
+    .otp-right-panel {
+        padding: 22px 20px;
+    }
+    .otp-digit-input {
+        width: 38px;
+        height: 46px;
+        font-size: 20px;
+    }
+}

@@ -1,0 +1,21 @@
+# Dependencies & Build Outputs
+node_modules/
+bin/
+obj/
+packages/
+dist/
+build/
+.next/
+
+# Minified & Vendor Assets
+*.min.js
+*.min.css
+*.map
+wwwroot/lib/
+Scripts/vendor/
+
+# Logs, Databases & Backups
+*.log
+*.bak
+*.mdf
+*.ldf

@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+  <title>Register — Anzee Desktop</title>
+  <meta name="description" content="Register your copy of Anzee® Desktop">
+
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="manifest" href="/manifest.json">
+  <script src="/window-size-limit.js"></script>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Montserrat', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="/otp-modal.css?ver=20261228_1">
+
+  <style>
+    /* ── Modern Split-Card OTP Verification Modal ── */
+    .otp-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 22, 44, 0.65);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      z-index: 999999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .otp-modal-backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .otp-modal-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 650px;
+      min-height: 330px;
+      border-radius: 18px;
+      box-shadow: 0 25px 50px -12px rgba(11, 22, 44, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: row;
+      overflow: hidden;
+      position: relative;
+      transform: translateY(14px) scale(0.97);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+    }
+
+    .otp-modal-backdrop.active .otp-modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .otp-left-panel {
+      background: #081a36;
+      width: 38%;
+      min-width: 230px;
+      padding: 36px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      color: #ffffff;
+      box-sizing: border-box;
+    }
+
+    .otp-shield-icon {
+      width: 44px;
+      height: 44px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      color: #ffffff;
+    }
+
+    .otp-shield-icon svg {
+      width: 36px !important;
+      height: 36px !important;
+      max-width: 36px !important;
+      max-height: 36px !important;
+    }
+
+    .otp-left-title {
+      font-size: 23px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.25;
+      margin: 0 0 24px 0;
+      letter-spacing: -0.3px;
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .otp-left-desc {
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.55;
+      margin: 0;
+      font-weight: 400;
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .otp-right-panel {
+      flex: 1;
+      background: #ffffff;
+      padding: 28px 32px 24px 32px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+    }
+
+    .otp-close-btn {
+      position: absolute;
+      top: 18px;
+      right: 20px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: #272a2e;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+    }
+
+    .otp-close-btn:hover {
+      color: #475569;
+      background: #f1f5f9;
+    }
+
+    .otp-right-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0 0 4px 0;
+      letter-spacing: -0.3px;
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .otp-sent-to-text {
+      font-size: 13px;
+      color: #64748b;
+      margin: 0 0 22px 0;
+      font-family: 'Montserrat', sans-serif;
+      line-height: 1.4;
+    }
+
+    .otp-sent-to-text strong {
+      color: #081a36;
+      font-weight: 700;
+    }
+
+    .otp-digit-group {
+      display: flex;
+      gap: 10px;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .otp-digit-group.shake {
+      animation: otpShake 0.4s ease;
+    }
+
+    @keyframes otpShake {
+
+      0%,
+      100% {
+        transform: translateX(0);
+      }
+
+      20%,
+      60% {
+        transform: translateX(-6px);
+      }
+
+      40%,
+      80% {
+        transform: translateX(6px);
+      }
+    }
+
+    .otp-digit-input {
+      width: 44px;
+      height: 50px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: #081a36;
+      background: #edf3fa;
+      border: 1.5px solid transparent;
+      border-radius: 10px;
+      font-family: 'Montserrat', sans-serif;
+      outline: none;
+      transition: all 0.15s ease;
+      box-sizing: border-box;
+    }
+
+    .otp-digit-input:focus {
+      background: #ffffff;
+      border-color: #081a36;
+      box-shadow: 0 0 0 3px rgba(8, 26, 54, 0.12);
+    }
+
+    .otp-digit-input.has-value {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+
+    .otp-status-msg {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+      display: none;
+      margin: 0;
+      min-height: 0;
+      font-family: 'Montserrat', sans-serif;
+    }
+
+    .otp-status-msg.error {
+      color: #dc2626;
+      display: block;
+      margin-bottom: 12px;
+    }
+
+    .otp-status-msg.success {
+      color: #16a34a;
+      display: block;
+      margin-bottom: 12px;
+    }
+
+    .otp-status-msg.info {
+      color: #5CA4DF;
+      display: block;
+      margin-bottom: 12px;
+    }
+
+    .otp-verify-btn {
+      width: 100%;
+      height: 48px;
+      background: #081a36;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: 'Montserrat', sans-serif;
+      border: none;
+      border-radius: 14px;
+      margin: 0;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 0.3px;
+      box-sizing: border-box;
+    }
+
+    .otp-verify-btn.dimmed,
+    .otp-verify-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed !important;
+      pointer-events: none !important;
+      background: #081a36;
+      box-shadow: none !important;
+      transform: none !important;
+    }
+
+    .otp-verify-btn.alive:not(:disabled) {
+      opacity: 1;
+      cursor: pointer !important;
+      pointer-events: auto !important;
+      background: #081a36;
+      box-shadow: 0 4px 14px rgba(8, 26, 54, 0.25);
+    }
+
+    .otp-verify-btn.alive:not(:disabled):hover {
+      background: #11284d;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(8, 26, 54, 0.32);
+    }
+
+    .otp-verify-btn.alive:not(:disabled):active {
+      transform: translateY(0);
+    }
+
+    .otp-spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: #ffffff;
+      animation: otpSpin 0.7s linear infinite;
+      margin-right: 8px;
+    }
+
+    @keyframes otpSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ── Footer Row (Resend & Countdown aligned with Verify button border-radius end) ── */
+    .otp-footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 20px;
+      padding: 0 14px;
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    .otp-resend-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      color: #5CA4DF;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'Montserrat', sans-serif;
+      line-height: 1;
+      transition: opacity 0.2s ease, color 0.2s ease;
+    }
+
+    .otp-resend-btn svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    /* Dimmed and frozen state (active while countdown > 0) */
+    .otp-resend-btn.dimmed,
+    .otp-resend-btn:disabled {
+      opacity: 0.38 !important;
+      cursor: not-allowed !important;
+      pointer-events: none !important;
+      color: #94a3b8 !important;
+      text-decoration: none !important;
+    }
+
+    /* Alive state (active only after countdown ends / reaches 00 00) */
+    .otp-resend-btn.alive:not(:disabled) {
+      opacity: 1 !important;
+      cursor: pointer !important;
+      pointer-events: auto !important;
+      color: #5CA4DF !important;
+    }
+
+    .otp-resend-btn.alive:not(:disabled):hover {
+      color: #1d4ed8 !important;
+      text-decoration: underline !important;
+    }
+
+    .otp-countdown-display {
+      font-size: 13px;
+      font-weight: 700;
+      font-family: 'Montserrat', sans-serif;
+      color: #16a34a;
+      letter-spacing: 0.1px;
+      line-height: 1;
+      margin: 0;
+      padding: 0;
+      text-align: right;
+    }
+
+    .otp-countdown-display.expired {
+      color: #dc2626 !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background-color: #f8fafc;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+    }
+
+    .form-input {
+      width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #1a1a1a;
+      font-family: 'Montserrat', sans-serif;
+      background-color: #ffffff;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      cursor: text;
+    }
+
+    .form-input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .form-input::placeholder {
+      color: #cbd5e1;
+    }
+
+    select.form-input {
+      appearance: auto;
+      cursor: pointer;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+
+    .form-label[data-tooltip] {
+      cursor: help;
+    }
+
+    /* Status message */
+    .status-msg {
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .status-success {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #059669;
+      font-weight: 600;
+    }
+
+    .status-error {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #dc2626;
+      font-weight: 600;
+    }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 flex flex-col min-h-screen p-4 md:p-8 w-full">
+
+  <div class="w-full max-w-8xl flex flex-col px-8">
+    <!-- Company Header -->
+    <div class="text-2xl md:text-3xl font-normal text-slate-800 mt-6 mb-12 pl-2 tracking-tight">
+      Anzee<sup>®</sup> AI Desktop
+    </div>
+
+    <!-- Two-panel layout -->
+    <div class="flex flex-col xl:flex-row gap-6 items-start">
+
+      <!-- ─── LEFT: Product Card ─── -->
+      <div id="leftPanel"
+        class="w-full xl:w-[50%] shrink-0 bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgba(0,0,0,0.03)] overflow-hidden">
+        <!-- Card Header -->
+        <div class="p-8 pb-6 flex justify-between items-start border-b border-slate-100">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900 tracking-tight">Anzee® Desktop</h2>
+            <p class="text-xs text-slate-400 mt-1 font-semibold">Private. Local. Personal — Standalone Desktop AI.</p>
+          </div>
+          <div>
+            <span
+              class="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-slate-200">
+              V205
+            </span>
+          </div>
+        </div>
+
+        <!-- Card Content -->
+        <div class="p-8">
+          <div class="flex flex-col md:flex-row gap-6">
+            <!-- Description Paragraphs -->
+            <div class="flex-1 space-y-3">
+              <p class="text-[12.5px] text-slate-700 leading-relaxed">
+                Every question and answer you share with AI becomes a part of your Personal Knowledge Base (PNB), and
+                cloud-based engines like ChatGPT typically store this data on their servers.
+              </p>
+              <p class="text-[12.5px] text-slate-500 leading-relaxed">
+                Anzee<sup>®</sup> AI Desktop app protects your privacy by letting you download up to three engines from
+                Anzee's
+                list of private AI engines directly to your personal computer.
+              </p>
+              <p class="text-[12.5px] text-slate-500 leading-relaxed">
+                Desktop then consolidates all interactions from those engines into a Personal Knowledge Base stored
+                locally
+                on your computer and uses that combined information to generate more accurate and personalized
+                responses.
+              </p>
+
+              <div class="pt-2">
+                <span
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-blue-400 bg-blue-50/40 text-blue-800 text-[11px] font-bold">
+                  <span class="material-icons text-[15px]">info_outline</span> Private AI Engines Supported
+                </span>
+              </div>
+            </div>
+
+            <!-- Features List -->
+            <div class="shrink-0">
+              <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">Features</h3>
+              <ul class="space-y-1.5">
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">Robust Text Editor</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">Concurrent Prompting</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">Side-by-Side Comparison</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">Solo Chat &amp; File Attachments</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">Dedicated Work Pad</span>
+                </li>
+                <li class="flex items-center gap-2">
+                  <span class="text-[#10b981] font-semibold text-sm">✓</span>
+                  <span class="text-[12px] text-slate-600 font-medium">My Links Hub</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Footer: Pricing -->
+        <div
+          class="bg-gray-200 border-t border-slate-100 p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div class="space-y-1">
+            <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">PRICING</span>
+            <p class="text-[12.5px] text-slate-600 font-medium">
+              Initial download of Desktop App <span class="text-slate-900 font-bold text-sm ml-1">$19.99</span>
+              <span class="mx-2 text-slate-300">|</span>
+              Each Private AI Download <span class="text-slate-900 font-bold text-sm ml-1">$1.99</span>
+            </p>
+            <p class="text-[11px] text-slate-400 italic font-semibold">Use of a promo code will reduce cost.</p>
+          </div>
+          <div>
+            <button id="orderStartedBtn" onclick="document.getElementById('emailField').focus()" disabled
+              class="bg-blue-900 opacity-60 cursor-not-allowed active:scale-[0.97] text-white px-6 py-2.5 font-semibold rounded-lg text-sm transition-all duration-200 shadow-sm hover:shadow-md ">
+              Order Started
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ─── MIDDLE: Registration Form ─── -->
+      <div id="middlePanel"
+        class="flex-1 bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgba(0,0,0,0.03)] overflow-hidden">
+        <!-- Form Header -->
+        <div class="p-6 pb-4 border-b border-slate-100 flex justify-between items-start bg-gray-200">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 tracking-tight">Registration Info</h2>
+            <p class="text-[11.5px] text-slate-400 mt-1 font-medium">Register this copy of Anzee® Desktop. Your details
+              are stored securely on this computer.</p>
+          </div>
+          <div class="text-right shrink-0 ml-4">
+            <div id="cusIdContainer" class="flex items-center gap-1 justify-end" style="display:none;">
+              <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Customer ID:</span>
+              <span id="cusIdDisplay" class="text-[10px] font-bold text-blue-900">—</span>
+            </div>
+            <!-- <div class="flex items-center gap-2 justify-end mt-1">
+              <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Order ID:</span>
+              <span id="orderIdDisplay" class="text-[13px] font-bold text-blue-900">—</span>
+            </div> -->
+          </div>
+        </div>
+
+        <!-- Form Body -->
+        <div class="">
+          <div id="statusMsg" class="status-msg"></div>
+
+          <form id="registerForm" autocomplete="off" novalidate>
+            <!-- Decoy fields to trap Chrome's initial autofill heuristic scan -->
+            <div style="position: absolute; left: -9999px; top: -9999px; opacity: 0; pointer-events: none; width: 0; height: 0; overflow: hidden;" aria-hidden="true" tabindex="-1">
+              <input type="text" name="name" tabindex="-1" autocomplete="name">
+              <input type="text" name="phone" tabindex="-1" autocomplete="tel">
+              <input type="text" name="address" tabindex="-1" autocomplete="street-address">
+              <input type="text" name="city" tabindex="-1" autocomplete="address-level2">
+            </div>
+
+            <!-- Row 1: Email | Cell Phone -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6 pt-4">
+              <div>
+                <label for="emailField" class="form-label"
+                  data-tooltip="Your email address, required, and is our anchor to your account, min 5 characters, max 100 characters">Em&zwnj;ail
+                  <span class="text-red-500">*</span></label>
+                <input id="emailField" name="nze_email" type="text" inputmode="email" class="form-input" placeholder="sample@example.com"
+                  minlength="5" maxlength="100" required
+                  autocomplete="new-password" data-lpignore="true" autocapitalize="none" autocorrect="off" spellcheck="false">
+              </div>
+              <div>
+                <label for="cellPhone" class="form-label"
+                  data-tooltip="Your mobile phone number, required, min 10 digits, max 15 digits">Cell Ph&zwnj;one <span
+                    class="text-red-500">*</span></label>
+                <input id="cellPhone" name="nze_cellPhone" type="text" inputmode="numeric" minlength="10" maxlength="15" class="form-input"
+                  placeholder="*******" required
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+            </div>
+
+            <!-- Row 2: First Name | Last Name -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6">
+              <div>
+                <label for="firstName" class="form-label"
+                  data-tooltip="Your first name, required, min 2 characters, max 50 characters">F&zwnj;irst Name <span
+                    class="text-red-500">*</span></label>
+                <input id="firstName" name="nze_firstName" type="text" class="form-input" placeholder="F&zwnj;irst Name"
+                  minlength="2" maxlength="50" required
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+              <div>
+                <label for="lastName" class="form-label"
+                  data-tooltip="Your last name, required, min 2 characters, max 50 characters">L&zwnj;ast Name <span
+                    class="text-red-500">*</span></label>
+                <input id="lastName" name="nze_lastName" type="text" class="form-input" placeholder="L&zwnj;ast Name"
+                  minlength="2" maxlength="50" required
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+            </div>
+
+            <!-- Row 3: Address Country | Address Postal Code -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6">
+              <div>
+                <label for="addressCountry" class="form-label"
+                  data-tooltip="The country your residential address is, required, min 2 characters, max 60 characters">Add&zwnj;ress
+                  C&zwnj;ountry</label>
+                <input id="addressCountry" name="nze_country" type="text" class="form-input"
+                  placeholder="Add&zwnj;ress Country" minlength="2" maxlength="60"
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+              <div>
+                <label for="postalCode" class="form-label"
+                  data-tooltip="Postal (zip) code of your residential address, min 3 characters, required, max 10 characters">Add&zwnj;ress
+                  Pos&zwnj;tal Code</label>
+                <input id="postalCode" name="nze_postalCode" type="text" class="form-input" placeholder="Pos&zwnj;tal Code"
+                  minlength="3" maxlength="10"
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+            </div>
+
+            <!-- Row 4: Street Line 1 | Street Line 2 -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6">
+              <div>
+                <label for="streetLine1" class="form-label"
+                  data-tooltip="The first line of the residential address, required, min 3 characters, max 100 characters">St&zwnj;reet
+                  Line 1</label>
+                <input id="streetLine1" name="nze_streetLine1" type="text" class="form-input" placeholder="St&zwnj;reet Line 1"
+                  minlength="3" maxlength="100"
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+              <div>
+                <label for="streetLine2" class="form-label"
+                  data-tooltip="The second line of the residential address, optional, min 1 character, max 100 characters">St&zwnj;reet
+                  Line 2</label>
+                <input id="streetLine2" name="nze_streetLine2" type="text" class="form-input" placeholder="St&zwnj;reet Line 2"
+                  maxlength="100"
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+            </div>
+
+            <!-- Row 5: City -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6">
+              <div>
+                <label for="city" class="form-label"
+                  data-tooltip="The city associated with your residential address, required, min 2 characters, max 50 characters">C&zwnj;ity</label>
+                <input id="city" name="nze_city" type="text" class="form-input" placeholder="C&zwnj;ity"
+                  minlength="2" maxlength="50"
+                  autocomplete="new-password" data-lpignore="true">
+              </div>
+            </div>
+                  minlength="2" maxlength="100"
+                  autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');" onblur="this.setAttribute('readonly', 'readonly');">
+              </div>
+            </div>
+
+            <!-- Row 6: Quantity Ordered | AI Engines Nos. -->
+            <div class="grid grid-cols-2 gap-4 mb-4 px-6">
+              <div>
+                <label for="quantityOrdered" class="form-label"
+                  data-tooltip="The quantity you are ordering, required, must be 1">Quantity Ordered <span
+                    class="text-red-500">*</span></label>
+                <input id="quantityOrdered" name="quantityOrdered" type="number" min="1" max="1" class="form-input"
+                  placeholder="1" disabled>
+              </div>
+              <div>
+                <label for="aiEnginesNos" class="form-label"
+                  data-tooltip="The quantity you are ordering, required, must be a number in the range 1 thru 3">AI
+                  Engines Nos. (1-3) <span class="text-red-500">*</span></label>
+                <input id="aiEnginesNos" name="aiEnginesNos" type="number" min="1" max="3" class="form-input"
+                  placeholder="1" required>
+              </div>
+            </div>
+
+            <!-- Row 7: Promo Code | Operating System -->
+            <div class="grid grid-cols-2 gap-4 mb-6 px-6">
+              <div>
+                <label for="promoCode" class="form-label" data-tooltip="Optional, fixed 5 consecutive characters">Promo
+                  Code</label>
+                <input id="promoCode" name="promoCode" type="text" class="form-input" placeholder="Promo Code"
+                  minlength="5" maxlength="5">
+              </div>
+                <input id="promoCode" name="promoCode" type="text" class="form-input" placeholder="Promo Code">
+              </div>
+              <div>
+                <label for="operatingSystem" class="form-label"
+                  data-tooltip="Make a selection from list in drop down">Operating System</label>
+                <select id="operatingSystem" name="operatingSystem" class="form-input">
+                  <option value="Windows" selected>Windows Detected</option>
+                  <option value="macOS">macOS Detected</option>
+                  <option value="Linux">Linux Detected</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Submit -->
+            <div id="submitFooter" class="flex justify-end bg-gray-200 py-6">
+              <button id="submitBtn" type="submit"
+                class="bg-[#1e3270] hover:bg-[#1e3270] active:scale-[0.97] text-white px-8 py-2.5 mr-7 font-semibold rounded-lg text-sm transition-all duration-200 shadow-sm hover:shadow-md flex items-center gap-2">
+                Continue →
+              </button>
+            </div>
+
+          </form>
+        </div>
+      </div>
+
+      <!-- ─── RIGHT: Order Information ─── -->
+      <div id="rightPanel"
+        class="hidden w-full xl:w-[30%] shrink-0 bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgba(0,0,0,0.03)] overflow-hidden">
+        <!-- Card Header -->
+        <div class="p-6 pb-4 border-b border-slate-100 flex justify-between items-start bg-gray-200">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 tracking-tight">Order Information</h2>
+            <p class="text-[11.5px] text-slate-400 mt-1 font-medium">Review the items included in this order. Uncheck
+              any item you do not wish to purchase.</p>
+          </div>
+          <div class="text-right shrink-0 ml-4">
+            <div class="flex items-center gap-2 justify-end">
+              <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Order ID:</span>
+              <span id="orderInfoIdDisplay" class="text-[13px] font-bold text-blue-900">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Body -->
+        <div class="p-6">
+          <table class="w-full text-left text-xs mb-6 border-collapse">
+            <thead>
+              <tr class="text-slate-400 font-bold border-b border-slate-100">
+                <th class="py-2 uppercase tracking-wider text-[10px] text-slate-500">Item # Description</th>
+                <th class="py-2 uppercase tracking-wider text-[10px] text-center text-slate-500">Quantity</th>
+                <th class="py-2 uppercase tracking-wider text-[10px] text-right text-slate-500">Unit Cost (US $)</th>
+                <th class="py-2 uppercase tracking-wider text-[10px] text-right text-slate-500">Extended (US $)</th>
+              </tr>
+            </thead>
+            <tbody id="orderInfoTableBody">
+              <!-- Dynamically populated rows -->
+            </tbody>
+          </table>
+
+          <div class="flex justify-end bg-slate-50 -mx-6 -mb-6 p-6 border-t border-slate-100 bg-gray-200">
+            <button id="generateInvoiceBtn" type="button"
+              class="bg-[#1e3270] hover:bg-[#1e3270] active:scale-[0.97] text-white px-8 py-2.5 font-semibold rounded-lg text-sm transition-all duration-200 shadow-sm hover:shadow-md">
+              Generate Invoice →
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+      (function () {
+        'use strict';
+
+        // ── Keepalive ping ──
+        var tabId = sessionStorage.getItem('tabId');
+        if (!tabId) {
+          tabId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+          sessionStorage.setItem('tabId', tabId);
+        }
+        function sendRegPing() {
+          fetch('/api/ping?tabId=' + encodeURIComponent(tabId), { method: 'POST' }).catch(function () { });
+        }
+        sendRegPing(); // Immediate ping on page load
+        setInterval(sendRegPing, 5000);
+
+        function sendRegDisconnect() {
+          navigator.sendBeacon('/api/client-disconnected?tabId=' + encodeURIComponent(tabId));
+        }
+        window.addEventListener('pagehide', sendRegDisconnect);
+        window.addEventListener('beforeunload', sendRegDisconnect);
+        window.addEventListener('unload', sendRegDisconnect);
+
+        // ── Read IDs from URL params ──
+        const params = new URLSearchParams(window.location.search);
+        let tCusId = params.get('cusId') || sessionStorage.getItem('anzee_tCusId') || '';
+        const initialCusId = tCusId;
+        const tOrderId = params.get('orderId') || sessionStorage.getItem('anzee_tOrderId') || '';
+
+        if (tCusId) sessionStorage.setItem('anzee_tCusId', tCusId);
+        if (tOrderId) sessionStorage.setItem('anzee_tOrderId', tOrderId);
+
+        const cusIdEl = document.getElementById('cusIdDisplay');
+        const orderIdEl = document.getElementById('orderIdDisplay');
+        if (cusIdEl) cusIdEl.textContent = '—';
+        if (orderIdEl) orderIdEl.textContent = tOrderId || '—';
+
+        // ── Guard: block submit if IDs are missing ──
+        if (!tCusId || !tOrderId) {
+          const statusMsg = document.getElementById('statusMsg');
+          if (statusMsg) {
+            statusMsg.textContent = 'Session expired. Please go back to the product page and click Order Desktop again.';
+            statusMsg.className = 'status-msg status-error';
+            statusMsg.style.display = 'block';
+          }
+          const btn = document.getElementById('submitBtn');
+          if (btn) btn.disabled = true;
+        }
+
+        // ── Restrict Cell Phone to digits only ──
+        const cellPhoneInput = document.getElementById('cellPhone');
+        if (cellPhoneInput) {
+          cellPhoneInput.addEventListener('input', function () {
+            this.value = this.value.replace(/\D/g, '');
+          });
+        }
+
+        // Capitalize fields on entry: first alpha character and first alpha character after a space
+        function capitalizeInput(val) {
+          var result = '';
+          var foundFirstAlpha = false;
+          var afterSpace = false;
+          for (var i = 0; i < val.length; i++) {
+            var char = val.charAt(i);
+            var isAlpha = char.toLowerCase() !== char.toUpperCase();
+            if (isAlpha) {
+              if (!foundFirstAlpha) {
+                char = char.toUpperCase();
+                foundFirstAlpha = true;
+                afterSpace = false;
+              } else if (afterSpace) {
+                char = char.toUpperCase();
+                afterSpace = false;
+              }
+            } else if (char === ' ') {
+              afterSpace = true;
+            }
+            result += char;
+          }
+          return result;
+        }
+
+        const fieldsToCapitalize = [
+          'firstName', 'lastName', 'addressCountry', 'postalCode',
+          'streetLine1', 'streetLine2', 'city', 'promoCode'
+        ];
+
+        fieldsToCapitalize.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.addEventListener('input', function () {
+              try {
+                const start = this.selectionStart;
+                const end = this.selectionEnd;
+                this.value = capitalizeInput(this.value);
+                if (start !== null && end !== null) {
+                  this.setSelectionRange(start, end);
+                }
+              } catch (e) {
+                this.value = capitalizeInput(this.value);
+              }
+            });
+          }
+        });
+
+        // Suppress browser autocomplete & address autofill popups on form inputs
+        const regInputs = document.querySelectorAll('#registerForm input:not([disabled]):not([type="button"]):not([type="submit"])');
+        regInputs.forEach(input => {
+          input.setAttribute('autocomplete', 'new-password');
+          input.setAttribute('data-lpignore', 'true');
+        });
+
+
+        // Dynamic Label Tooltips
+        (function () {
+          var tooltip = document.createElement('div');
+          tooltip.id = 'label-tooltip';
+          tooltip.style.position = 'absolute';
+          tooltip.style.background = '#111111';
+          tooltip.style.color = '#ffffff';
+          tooltip.style.padding = '8px 12px';
+          tooltip.style.borderRadius = '5px';
+          tooltip.style.fontSize = '11px';
+          tooltip.style.fontWeight = '500';
+          tooltip.style.fontFamily = "'Montserrat', sans-serif";
+          tooltip.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.2)';
+          tooltip.style.zIndex = '99999';
+          tooltip.style.pointerEvents = 'none';
+          tooltip.style.opacity = '0';
+          tooltip.style.transition = 'opacity 0.15s ease, transform 0.15s ease';
+          tooltip.style.transform = 'translateY(4px)';
+          tooltip.style.maxWidth = '260px';
+          tooltip.style.lineHeight = '1.45';
+          tooltip.style.display = 'none';
+          document.body.appendChild(tooltip);
+
+          var activeLabel = null;
+
+          document.addEventListener('mouseover', function (e) {
+            var label = e.target.closest('.form-label[data-tooltip]');
+            if (!label) return;
+
+            activeLabel = label;
+            tooltip.innerHTML = label.getAttribute('data-tooltip');
+            tooltip.style.display = 'block';
+
+            var labelRect = label.getBoundingClientRect();
+            var tooltipRect = tooltip.getBoundingClientRect();
+
+            // Calculate center top
+            var left = labelRect.left + window.pageXOffset + (labelRect.width - tooltipRect.width) / 2;
+            var top = labelRect.top + window.pageYOffset - tooltipRect.height - 4;
+
+            if (top - window.pageYOffset < 10) {
+              // Position below if not enough space above
+              top = labelRect.bottom + window.pageYOffset + 4;
+            }
+
+            // Constrain left/right to screen
+            if (left < 10) left = 10;
+            if (left + tooltipRect.width > window.innerWidth - 10) {
+              left = window.innerWidth - tooltipRect.width - 10;
+            }
+
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = top + 'px';
+
+            setTimeout(function () {
+              if (activeLabel === label) {
+                tooltip.style.opacity = '1';
+                tooltip.style.transform = 'translateY(0)';
+              }
+            }, 10);
+          });
+
+          document.addEventListener('mouseout', function (e) {
+            var label = e.target.closest('.form-label[data-tooltip]');
+            if (!label || activeLabel !== label) return;
+
+            activeLabel = null;
+            tooltip.style.opacity = '0';
+            tooltip.style.transform = 'translateY(4px)';
+            setTimeout(function () {
+              if (!activeLabel) {
+                tooltip.style.display = 'none';
+              }
+            }, 150);
+          });
+        })();
+
+
+        // ── Dynamic email checking ──
+        let isCheckingEmail = false;
+
+        async function checkEmail(emailVal) {
+          if (isCheckingEmail) return;
+          if (!emailVal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+            return;
+          }
+
+          isCheckingEmail = true;
+          try {
+            const checkRes = await fetch('/api/license/check-email?email=' + encodeURIComponent(emailVal));
+            if (!checkRes.ok) {
+              throw new Error('Verification failed.');
+            }
+            const checkData = await checkRes.json();
+            if (!checkData.available && checkData.user) {
+              const u = checkData.user;
+
+              if (u.cusId) {
+                tCusId = u.cusId;
+                const cusIdEl = document.getElementById('cusIdDisplay');
+                if (cusIdEl) cusIdEl.textContent = u.cusId;
+                const container = document.getElementById('cusIdContainer');
+                if (container) container.style.display = '';
+              }
+
+              let fName = u.name || '';
+              let lName = '';
+              const nameParts = fName.trim().split(' ');
+              if (nameParts.length > 1) {
+                fName = nameParts[0];
+                lName = nameParts.slice(1).join(' ');
+              }
+
+              document.getElementById('firstName').value = fName;
+              document.getElementById('lastName').value = lName;
+              document.getElementById('cellPhone').value = u.contactNum || '';
+
+              if (document.getElementById('addressCountry')) document.getElementById('addressCountry').value = u.country || '';
+              if (document.getElementById('postalCode')) document.getElementById('postalCode').value = u.postalCode || '';
+
+              if (document.getElementById('streetLine1')) document.getElementById('streetLine1').value = u.street1 || '';
+              if (document.getElementById('streetLine2')) document.getElementById('streetLine2').value = u.street2 || '';
+              if (document.getElementById('city')) document.getElementById('city').value = u.city || '';
+
+              const fieldsToDisable = ['cellPhone', 'firstName', 'lastName', 'addressCountry', 'postalCode', 'streetLine1', 'streetLine2', 'city'];
+              fieldsToDisable.forEach(f => {
+                const el = document.getElementById(f);
+                if (el) {
+                  el.disabled = true;
+                  el.style.backgroundColor = '#f8fafc';
+                  el.style.cursor = 'not-allowed';
+                }
+              });
+
+              const statusMsg = document.getElementById('statusMsg');
+              if (statusMsg) statusMsg.style.display = 'none';
+            } else {
+              // Re-enable fields
+              const fieldsToEnable = ['cellPhone', 'firstName', 'lastName', 'addressCountry', 'postalCode', 'streetLine1', 'streetLine2', 'city'];
+              const testEl = document.getElementById('firstName');
+              const wasPopulated = testEl && testEl.disabled;
+
+              fieldsToEnable.forEach(f => {
+                const el = document.getElementById(f);
+                if (el) {
+                  el.disabled = false;
+                  el.style.backgroundColor = '';
+                  el.style.cursor = '';
+                  if (wasPopulated) {
+                    el.value = '';
+                  }
+                }
+              });
+
+              // Reset cusIdDisplay to the initial value
+              tCusId = initialCusId;
+              const cusIdEl = document.getElementById('cusIdDisplay');
+              if (cusIdEl) cusIdEl.textContent = tCusId || '—';
+              const container = document.getElementById('cusIdContainer');
+              if (container) container.style.display = tCusId ? '' : 'none';
+            }
+          } catch (err) {
+            console.error('Email check failed', err);
+          } finally {
+            isCheckingEmail = false;
+          }
+        }
+
+        const emailField = document.getElementById('emailField');
+        if (emailField) {
+          emailField.addEventListener('change', function () {
+            checkEmail(this.value.trim());
+          });
+          emailField.addEventListener('blur', function () {
+            checkEmail(this.value.trim());
+          });
+        }
+
+        // ── Single submit handler with OTP Verification ──
+        let isEmailVerified = false;
+        let verifiedEmailAddress = '';
+
+        if (emailField) {
+          emailField.addEventListener('input', function () {
+            if (isEmailVerified && this.value.trim().toLowerCase() !== verifiedEmailAddress.toLowerCase()) {
+              isEmailVerified = false;
+              verifiedEmailAddress = '';
+            }
+          });
+        }
+
+        async function proceedWithRegistration(email, btn) {
+          const statusMsg = document.getElementById('statusMsg');
+          function showError(msg) {
+            if (statusMsg) {
+              statusMsg.textContent = msg;
+              statusMsg.className = 'status-msg status-error';
+              statusMsg.style.display = 'block';
+            }
+          }
+
+          if (btn) { btn.disabled = true; btn.textContent = 'Processing…'; }
+
+          // Check if the email already exists in the database
+          try {
+            const checkRes = await fetch('/api/license/check-email?email=' + encodeURIComponent(email));
+            if (!checkRes.ok) {
+              throw new Error('Verification failed.');
+            }
+            const checkData = await checkRes.json();
+            if (checkData.alreadyPaidOnMachine) {
+              showError('✓ ' + (checkData.message || 'Active license detected! Launching workspace...'));
+              statusMsg.className = 'status-msg status-success';
+              statusMsg.style.display = 'block';
+              setTimeout(function () {
+                window.location.href = checkData.redirect || '/';
+              }, 2000);
+              return;
+            }
+            if (!checkData.available && checkData.user) {
+              const u = checkData.user;
+              if (u.cusId) {
+                tCusId = u.cusId;
+                const cusIdEl = document.getElementById('cusIdDisplay');
+                if (cusIdEl) cusIdEl.textContent = u.cusId;
+                const container = document.getElementById('cusIdContainer');
+                if (container) container.style.display = '';
+              }
+
+              let dbFName = u.name || '';
+              let dbLName = '';
+              const nameParts = dbFName.trim().split(' ');
+              if (nameParts.length > 1) {
+                dbFName = nameParts[0];
+                dbLName = nameParts.slice(1).join(' ');
+              }
+
+              document.getElementById('firstName').value = dbFName;
+              document.getElementById('lastName').value = dbLName;
+              document.getElementById('cellPhone').value = u.contactNum || '';
+              if (document.getElementById('addressCountry')) document.getElementById('addressCountry').value = u.country || '';
+              if (document.getElementById('postalCode')) document.getElementById('postalCode').value = u.postalCode || '';
+
+              if (document.getElementById('streetLine1')) document.getElementById('streetLine1').value = u.street1 || '';
+              if (document.getElementById('streetLine2')) document.getElementById('streetLine2').value = u.street2 || '';
+              if (document.getElementById('city')) document.getElementById('city').value = u.city || '';
+
+              const fieldsToDisable = ['cellPhone', 'firstName', 'lastName', 'addressCountry', 'postalCode', 'streetLine1', 'streetLine2', 'city'];
+              fieldsToDisable.forEach(f => {
+                const el = document.getElementById(f);
+                if (el) {
+                  el.disabled = true;
+                  el.style.backgroundColor = '#f8fafc';
+                  el.style.cursor = 'not-allowed';
+                }
+              });
+            } else {
+              // Ensure fields are enabled for new users
+              const fieldsToEnable = ['cellPhone', 'firstName', 'lastName', 'addressCountry', 'postalCode', 'streetLine1', 'streetLine2', 'city'];
+              fieldsToEnable.forEach(f => {
+                const el = document.getElementById(f);
+                if (el) {
+                  el.disabled = false;
+                  el.style.backgroundColor = '';
+                  el.style.cursor = '';
+                }
+              });
+              // Reset tCusId to initial value
+              tCusId = initialCusId;
+              const cusIdEl = document.getElementById('cusIdDisplay');
+              if (cusIdEl) cusIdEl.textContent = tCusId || '—';
+              const container = document.getElementById('cusIdContainer');
+              if (container) container.style.display = tCusId ? '' : 'none';
+            }
+          } catch (err) {
+            if (btn) { btn.disabled = false; btn.textContent = 'Continue →'; }
+            return showError('Could not verify account details. Please try again.');
+          }
+
+          // Now read all fields (both manually entered and auto-populated)
+          const phone = document.getElementById('cellPhone').value.trim();
+          const fName = document.getElementById('firstName').value.trim();
+          const lName = document.getElementById('lastName').value.trim();
+          const country = document.getElementById('addressCountry').value.trim();
+          const zip = document.getElementById('postalCode').value.trim();
+          const street1 = document.getElementById('streetLine1').value.trim();
+          const street2 = document.getElementById('streetLine2').value.trim();
+          const city = document.getElementById('city').value.trim();
+          const qty = document.getElementById('quantityOrdered').value || '1';
+          const engines = document.getElementById('aiEnginesNos').value.trim();
+          const promo = document.getElementById('promoCode').value.trim();
+          const os = document.getElementById('operatingSystem').value;
+
+          // Save to sessionStorage
+          sessionStorage.setItem('anzee_regData', JSON.stringify({
+            tCusId, tOrderId, email, phone, fName, lName,
+            country, zip, street1, street2, city,
+            qty, engines, promo, os
+          }));
+          sessionStorage.setItem('anzee_name', fName + ' ' + lName);
+          sessionStorage.setItem('anzee_email', email);
+
+          if (btn) { btn.disabled = false; btn.textContent = 'Continue →'; }
+
+          // Change layout sizes to show three columns
+          const leftPanel = document.getElementById('leftPanel');
+          const middlePanel = document.getElementById('middlePanel');
+          const rightPanel = document.getElementById('rightPanel');
+
+          leftPanel.classList.replace('xl:w-[50%]', 'xl:w-[35%]');
+          middlePanel.classList.replace('flex-1', 'xl:w-[35%]');
+          rightPanel.classList.remove('hidden');
+          document.getElementById('submitFooter').classList.add('hidden');
+
+          // Populate Order Info ID
+          document.getElementById('orderInfoIdDisplay').textContent = tOrderId;
+
+          // Calculate and populate table body
+          const engineCount = parseInt(engines) || 1;
+          const appPrice = 19.99;
+          const enginePrice = 1.99;
+          const enginesExtended = engineCount * enginePrice;
+
+          const tableBody = document.getElementById('orderInfoTableBody');
+          tableBody.innerHTML = `
+            <tr class="border-b border-slate-100 text-slate-700 font-medium">
+              <td class="py-3">78564 Desktop AI App</td>
+              <td class="py-3 text-center">1</td>
+              <td class="py-3 text-right">19.99</td>
+              <td class="py-3 text-right">${appPrice.toFixed(2)}</td>
+            </tr>
+            <tr class="border-b border-slate-100 text-slate-700 font-medium">
+              <td class="py-3">34352 Private AI Engines</td>
+              <td class="py-3 text-center">${engineCount}</td>
+              <td class="py-3 text-right">1.99</td>
+              <td class="py-3 text-right">${enginesExtended.toFixed(2)}</td>
+            </tr>
+          `;
+        }
+
+        document.getElementById('registerForm').addEventListener('submit', async function (e) {
+          e.preventDefault();
+
+          const statusMsg = document.getElementById('statusMsg');
+          if (statusMsg) statusMsg.style.display = 'none';
+
+          function showError(msg) {
+            if (statusMsg) {
+              statusMsg.textContent = msg;
+              statusMsg.className = 'status-msg status-error';
+              statusMsg.style.display = 'block';
+            }
+          }
+
+          const email = document.getElementById('emailField').value.trim();
+          if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return showError('Please enter a valid email address.');
+          }
+
+          const btn = document.getElementById('submitBtn');
+
+          // Validate required form fields before verification
+          const phone = document.getElementById('cellPhone').value.trim();
+          const fName = document.getElementById('firstName').value.trim();
+          const lName = document.getElementById('lastName').value.trim();
+          const country = document.getElementById('addressCountry').value.trim();
+          const street1 = document.getElementById('streetLine1').value.trim();
+          const engines = document.getElementById('aiEnginesNos').value.trim();
+
+          if (!phone) return showError('A cell phone number is required');
+          if (phone.length < 10) return showError('The cell phone number entered is too short');
+          if (phone.length > 14) return showError('The cell phone number entered is too long');
+          if (!/^\d+$/.test(phone)) return showError('Cell phone number must contain digits 0 thru 9 only');
+          if (!fName || !lName) return showError('First name and last name are required.');
+          if (fName.length < 2) return showError('First name must be at least 2 characters long.');
+          if (lName.length < 2) return showError('Last name must be at least 2 characters long.');
+          if (!country) return showError('Country is required.');
+          if (!street1) return showError('Street Line 1 is required.');
+          if (!engines || isNaN(engines) || +engines < 1 || +engines > 3) return showError('AI Engines must be a number between 1 and 3.');
+
+          // ── OTP Verification Gateway ──
+          if (!isEmailVerified || verifiedEmailAddress.toLowerCase() !== email.toLowerCase()) {
+            if (btn) { btn.disabled = true; btn.textContent = 'Sending Verification Code…'; }
+
+            try {
+              const sendRes = await fetch('/api/license/send-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: email })
+              });
+              const sendData = await sendRes.json().catch(() => null);
+
+              if (!sendRes.ok || !sendData || !sendData.success) {
+                throw new Error((sendData && sendData.error) ? sendData.error : 'Could not send verification code.');
+              }
+
+              if (btn) { btn.disabled = false; btn.textContent = 'Continue →'; }
+
+              // Open themed OTP verification modal matching user requirements
+              OtpVerification.open(email, function (verifyData) {
+                isEmailVerified = true;
+                verifiedEmailAddress = email;
+                proceedWithRegistration(email, btn);
+              });
+            } catch (err) {
+              if (btn) { btn.disabled = false; btn.textContent = 'Continue →'; }
+              return showError('Could not send verification code: ' + err.message);
+            }
+            return;
+          }
+
+          // Already verified
+          proceedWithRegistration(email, btn);
+        });
+
+        document.getElementById('generateInvoiceBtn').addEventListener('click', function () {
+          window.location.href =
+            '/payment.html?cusId=' + encodeURIComponent(tCusId) +
+            '&orderId=' + encodeURIComponent(tOrderId);
+        });
+      })();
+  </script>
+  <script src="/otp-modal.js?ver=20261228_1"></script>
+</body>
+
+</html>

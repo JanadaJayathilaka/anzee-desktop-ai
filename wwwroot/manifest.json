@@ -1,0 +1,24 @@
+{
+  "name": "Anzee Private AI V205",
+  "short_name": "Anzee AI",
+  "start_url": "/",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    },
+    {
+      "src": "/images/AnzeeLogo1.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

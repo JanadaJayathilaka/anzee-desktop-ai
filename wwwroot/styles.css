@@ -1155,13 +1155,6 @@ body:not(.data-bank-standalone) #modFileRepository {
     border-right: none;
 }
 
-.fileRepo-table td:nth-child(4) {
-    max-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .fileRepo-descText {
     display: block;
     overflow: hidden;

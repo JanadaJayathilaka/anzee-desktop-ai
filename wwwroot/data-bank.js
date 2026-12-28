@@ -31,6 +31,24 @@ function escapeHtml(str) {
         .replace(/'/g, '&#039;');
 }
 
+function fileRepoFormatAttachedOn(dateStr) {
+    if (!dateStr) return '';
+    const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (match) {
+        const monthIdx = parseInt(match[2], 10) - 1;
+        const day = parseInt(match[3], 10);
+        if (monthIdx >= 0 && monthIdx < 12) {
+            return `${match[1]} ${months[monthIdx]} ${day}`;
+        }
+    }
+    const parsed = new Date(dateStr);
+    if (!Number.isNaN(parsed.getTime())) {
+        return `${parsed.getFullYear()} ${months[parsed.getMonth()]} ${parsed.getDate()}`;
+    }
+    return String(dateStr);
+}
+
 function fileRepoCleanDescription(myRef) {
     if (!myRef) return '';
     return String(myRef).replace(/\(?Exported session \d+\)?/gi, '').trim();
@@ -300,11 +318,8 @@ function fileRepoRenderTable(searchTerm) {
             </td>
             <td><span style="font-weight:600;color:${itemColor};">${escapeHtml(node.type || '')}</span></td>
             <td><span style="font-weight:600;color:${itemColor};">${formatFileSize(node.calculatedSize)}</span></td>
-            <td style="max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <span class="fileRepo-descText" style="color:#475569; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;" title="${escapeHtml(cleanDesc)}">${cleanDesc ? escapeHtml(cleanDesc) : '-'}</span>
-            </td>
             <td><span style="color:#475569;">${escapeHtml(node.attachedBy || '')}</span></td>
-            <td><span style="color:#475569;">${escapeHtml(node.attachedOn || '')}</span></td>
+            <td><span style="color:#475569;">${escapeHtml(fileRepoFormatAttachedOn(node.attachedOn))}</span></td>
             <td>
                 <div class="fileRepo-actions">
                     ${isRoot
@@ -352,7 +367,6 @@ function fileRepoRenderTable(searchTerm) {
     const fillerRow = document.createElement('tr');
     fillerRow.className = 'fileRepo-fillerRow';
     fillerRow.innerHTML = `
-        <td></td>
         <td></td>
         <td></td>
         <td></td>

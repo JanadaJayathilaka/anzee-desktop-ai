@@ -638,16 +638,14 @@ If a point has already been made, do not repeat it.
             <!-- Modal Header (Title and Close Button) -->
             <div class="flex items-center justify-between" style="margin-bottom: 32px;">
                 <h3 class="text-xl font-medium text-slate-800">
-                    Save Session to Vault
+                    Save Conversation to Vault
                 </h3>
-                <button type="button" id="closeVaultExportModalBtn"
-                    class="close-btn"
-                    title="Close">
+                <button type="button" id="closeVaultExportModalBtn" class="close-btn" title="Close">
                     &#10005;
                 </button>
             </div>
 
-            <!-- Top Grid: Left (Search, Session Title) & Right (Location, Description) -->
+            <!-- Top Grid: Left (Search, Conversation Title) & Right (Location, Description) -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-10 items-end">
 
                 <!-- Left Column -->
@@ -657,6 +655,7 @@ If a point has already been made, do not repeat it.
                         <div class="flex items-center gap-2 border-b border-[#38bdf8] pb-1 w-full max-w-[420px]">
                             <i class="material-icons text-slate-400 text-[18px]">search</i>
                             <input type="text" id="vaultExportSearch" placeholder="Select multiple arguments with ++"
+                                maxlength="100"
                                 class="w-full text-xs font-normal text-slate-700 bg-transparent border-none outline-none placeholder:text-slate-400" />
                         </div>
                     </div>
@@ -666,7 +665,7 @@ If a point has already been made, do not repeat it.
 
                     <!-- Session Title Row (Fixed / Non-editable) -->
                     <div class="text-xs text-slate-800 font-normal flex items-center">
-                        <span class="text-slate-700 font-normal">Session Title:&nbsp;</span>
+                        <span class="text-slate-700 font-normal">Conversation Title:&nbsp;</span>
                         <span id="vaultExportSessionTitle"
                             class="text-slate-800 font-normal truncate max-w-[340px]"></span>
                     </div>
@@ -678,28 +677,10 @@ If a point has already been made, do not repeat it.
                 <!-- Right Column -->
                 <div class="flex flex-col">
                     <!-- Breadcrumb Location -->
-                    <div class="text-xs text-slate-700 font-normal mb-2.5 flex items-center ml-[6px]">
+                    <div class="text-xs text-slate-700 font-normal flex items-center ml-[6px]">
                         <span class="font-medium text-slate-700 whitespace-nowrap">Location:&nbsp;</span>
                         <span id="vaultExportSelectedPath" class="text-slate-700 font-medium truncate max-w-[380px]"
-                            title="Sessions / Politics / Joe Biden">Sessions / Politics / Joe Biden</span>
-                    </div>
-
-                    <!-- Description Input -->
-                    <div class="relative">
-                        <div class="vault-desc-label-wrapper relative inline-block">
-                            <!-- Black Rectangle Tooltip (Above Description Label) -->
-                            <div id="vaultExportDescTooltip" class="vault-desc-tooltip" role="tooltip">
-                                The description must be at least 3 characters.
-                            </div>
-                            <label for="vaultExportSessionDesc"
-                                class="block text-xs font-medium text-slate-700 mb-1.5 ml-[6px] cursor-help">Description</label>
-                        </div>
-                        <input type="text" id="vaultExportSessionDesc" placeholder=""
-                            class="w-full text-xs font-normal text-slate-800 border border-slate-300 rounded-lg px-3 py-2 bg-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-sm transition-colors" />
-                        <!-- Red Color Error Message (Below Description) -->
-                        <div id="vaultExportDescError" class="vault-desc-error hidden">
-                            The description must be at least 3 characters.
-                        </div>
+                            title="Conversations / Politics / Joe Biden">Conversations / Politics / Joe Biden</span>
                     </div>
 
                     <!-- Spacing A -->
@@ -714,10 +695,9 @@ If a point has already been made, do not repeat it.
                     <table class="fileRepo-table" id="vaultExportTable">
                         <thead>
                             <tr>
-                                <th style="width:31%;">Title</th>
+                                <th style="width:52%;">Title</th>
                                 <th style="width:10%;">Type</th>
                                 <th style="width:10%;">Size</th>
-                                <th style="width:21%;">Description</th>
                                 <th style="width:14%;">Created By</th>
                                 <th style="width:14%;">Attached On</th>
                             </tr>
@@ -744,7 +724,7 @@ If a point has already been made, do not repeat it.
                 class="hidden absolute bg-white rounded-xl shadow-2xl border border-slate-200 w-[380px] p-5 z-[10010] ml-2 mb-2"
                 style="font-family: 'Montserrat', sans-serif;">
                 <h4 class="text-xs font-semibold text-slate-800 pb-2 mb-3 border-b border-slate-200">
-                    Create New Folder in Sessions
+                    Create New Folder in Conversations
                 </h4>
                 <div class="flex flex-col gap-3 text-xs">
                     <div>
@@ -753,11 +733,7 @@ If a point has already been made, do not repeat it.
                             class="w-full text-xs font-normal border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800"
                             required />
                     </div>
-                    <div>
-                        <label class="block font-medium text-slate-700 mb-1">Description (optional) :</label>
-                        <textarea id="vaultNewFolderDesc" rows="3" placeholder="Enter description..."
-                            class="w-full text-xs font-normal border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800 resize-none"></textarea>
-                    </div>
+
                 </div>
                 <div class="flex justify-end gap-2.5 mt-4">
                     <button type="button" id="cancelVaultNewFolderBtn"
@@ -941,12 +917,11 @@ If a point has already been made, do not repeat it.
                         Select one private AI Engine for download
                     </h3>
                     <p class="text-[13px] text-slate-500 mt-0.5">
-                        You must review and accept this AI Engine license criteria before the download.<br/>
+                        You must review and accept this AI Engine license criteria before the download.<br />
                         You may use the vertical scroll provided to browse the full agreement.
                     </p>
                 </div>
-                <button id="closeDownloadPageModal" type="button"
-                    class="close-btn" style="margin-top: -2px;"
+                <button id="closeDownloadPageModal" type="button" class="close-btn" style="margin-top: -2px;"
                     title="Close">
                     &#10005;
                 </button>
@@ -989,8 +964,10 @@ If a point has already been made, do not repeat it.
                 <p class="text-[13px] text-slate-600 leading-relaxed m-0">
                     Your private AI engine has been downloaded and configured. To get started quickly, we recommend
                     watching the short explainer audio/video about Anzee AI Desktop by clicking the
-                    <span class="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 align-middle">
-                        <img src="images/AV_Icon.png" alt="Explainer Audio-Video" class="w-10 h-5 object-contain inline-block">
+                    <span
+                        class="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 align-middle">
+                        <img src="images/AV_Icon.png" alt="Explainer Audio-Video"
+                            class="w-10 h-5 object-contain inline-block">
                     </span>
                     icon at the top-left of the application.
                 </p>
@@ -998,7 +975,7 @@ If a point has already been made, do not repeat it.
             <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
                 <button id="okPostDownloadGuideBtn" type="button"
                     class="px-5 py-2 text-[13px] bg-[#1e3270] hover:bg-[#172759] active:scale-[0.98] text-white font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
-                   OK
+                    OK
                 </button>
             </div>
         </div>
@@ -1015,8 +992,7 @@ If a point has already been made, do not repeat it.
                     <p id="licenseModalSubtitle" class="text-[12px] text-slate-500 mt-0.5">Please review and accept the
                         license terms before downloading.</p>
                 </div>
-                <button id="closeLicenseModalBtn" type="button"
-                    class="close-btn" style="margin-top: -2px;"
+                <button id="closeLicenseModalBtn" type="button" class="close-btn" style="margin-top: -2px;"
                     title="Close">
                     &#10005;
                 </button>
@@ -1035,7 +1011,8 @@ If a point has already been made, do not repeat it.
                 <pre id="licenseModalText"
                     class="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-4 max-h-[300px] overflow-y-auto select-text"></pre>
 
-                <label id="licenseAgreeRow" class="flex items-start gap-2.5 cursor-not-allowed opacity-50 select-none pt-1 transition-opacity">
+                <label id="licenseAgreeRow"
+                    class="flex items-start gap-2.5 cursor-not-allowed opacity-50 select-none pt-1 transition-opacity">
                     <input id="licenseAgreeCheckbox" type="checkbox" disabled
                         class="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#1e3270] focus:ring-[#1e3270] cursor-pointer disabled:cursor-not-allowed disabled:pointer-events-none">
                     <span id="licenseAgreeLabel" class="text-[12.5px] text-slate-700 font-medium leading-snug">
@@ -1076,9 +1053,7 @@ If a point has already been made, do not repeat it.
                             customer account details</p>
                     </div>
                 </div>
-                <button id="closeCustomerAccountModal" type="button"
-                    class="close-btn"
-                    title="Close">
+                <button id="closeCustomerAccountModal" type="button" class="close-btn" title="Close">
                     &#10005;
                 </button>
             </div>
@@ -1343,9 +1318,7 @@ If a point has already been made, do not repeat it.
                             account via Stripe</p>
                     </div>
                 </div>
-                <button id="closeWalletFillModal" type="button"
-                    class="close-btn"
-                    title="Close">
+                <button id="closeWalletFillModal" type="button" class="close-btn" title="Close">
                     &#10005;
                 </button>
             </div>
@@ -1441,9 +1414,7 @@ If a point has already been made, do not repeat it.
                         <p id="walletHistorySubtitle" class="text-xs text-slate-500 mt-0.5">Account transactions</p>
                     </div>
                 </div>
-                <button id="closeWalletHistoryModal" type="button"
-                    class="close-btn"
-                    title="Close">
+                <button id="closeWalletHistoryModal" type="button" class="close-btn" title="Close">
                     &#10005;
                 </button>
             </div>

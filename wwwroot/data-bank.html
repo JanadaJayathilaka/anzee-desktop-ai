@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Session Vault</title>
+    <title>Conversation Vault</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="/window-size-limit.js"></script>
@@ -24,7 +24,7 @@
         <div class="fileRepo-window relative flex flex-col">
             <!-- Title bar: draggable, white, thin bottom border -->
             <div id="modFileRepositoryMovable" class="fileRepo-titleBar cursor-move select-none">
-                <span class="fileRepo-titleText">Session Vault</span>
+                <span class="fileRepo-titleText">Conversation Vault</span>
                 <div class="fileRepo-titleActions">
                     <button onclick="closeDataBank()" class="fileRepo-titleBtn" title="Minimize">&minus;</button>
                     <button onclick="closeDataBank()" class="close-btn" title="Close">&#10005;</button>
@@ -46,12 +46,11 @@
                     <table id="fileRepoTable" class="fileRepo-table">
                         <thead>
                             <tr>
-                                <th style="width:31%;">Title</th>
-                                <th style="width:10%;">Type</th>
-                                <th style="width:10%;">Size</th>
-                                <th style="width:15%;">Description</th>
+                                <th style="width:40%;">Title</th>
+                                <th style="width:12%;">Type</th>
+                                <th style="width:12%;">Size</th>
                                 <th style="width:12%;">Created By</th>
-                                <th style="width:10%;">Attached On</th>
+                                <th style="width:12%;">Attached On</th>
                                 <th style="width:12%;">Action</th>
                             </tr>
                         </thead>
@@ -67,7 +66,8 @@
         <div class="bg-white rounded-xl shadow-2xl w-[480px] p-6">
             <div class="mb-4">
                 <h3 id="fileRepoModalTitle" class="font-bold text-xl text-slate-900">Add Folder</h3>
-                <p id="fileRepoModalSubtitle" class="text-xs text-slate-500">Create a folder in the session vault</p>
+                <p id="fileRepoModalSubtitle" class="text-xs text-slate-500">Create a folder in the conversation vault
+                </p>
             </div>
 
             <div class="flex flex-col gap-3">

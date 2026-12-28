@@ -562,7 +562,7 @@ function openModelLicenseModal(model) {
     licenseModalTitle.textContent = `License Agreement — ${licenseInfo.modelName || model.name}`;
   if (licenseModalSubtitle)
     licenseModalSubtitle.textContent =
-            "You must review and accept this AI Engine license criteria before the download.\nYou may use the vertical scroll provided to browse the full agreement.";
+      "You must review and accept this AI Engine license criteria before the download.\nYou may use the vertical scroll provided to browse the full agreement.";
   if (licenseModalName)
     licenseModalName.textContent =
       licenseInfo.licenseName || model.licenseName || "Model License";
@@ -2692,6 +2692,24 @@ messagesContainer.addEventListener("click", async (e) => {
 // UTILITIES
 // -----------------------------------------------------
 
+function formatAttachedOn(dateStr) {
+  if (!dateStr) return "";
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  if (match) {
+    const monthIdx = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${match[1]} ${months[monthIdx]} ${day}`;
+    }
+  }
+  const parsed = new Date(dateStr);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()} ${months[parsed.getMonth()]} ${parsed.getDate()}`;
+  }
+  return String(dateStr);
+}
+
 function escapeHtml(text) {
   const div = document.createElement("div");
 
@@ -2730,9 +2748,9 @@ function updateVaultModalBreadcrumb() {
     "Untitled";
   let fullPath = "";
   if (vaultModalSelectedFolderId && vaultModalSelectedFolderName) {
-    fullPath = `Sessions / ${vaultModalSelectedFolderName} / ${title}`;
+    fullPath = `Conversations / ${vaultModalSelectedFolderName} / ${title}`;
   } else {
-    fullPath = `Sessions / ${title}`;
+    fullPath = `Conversations / ${title}`;
   }
   pathEl.textContent = fullPath;
   pathEl.title = fullPath;
@@ -2742,7 +2760,7 @@ async function loadVaultModalData() {
   const tbody = document.getElementById("vaultExportTableBody");
   if (!tbody) return;
 
-  tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-400">Loading Session Vault folders...</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-slate-400">Loading Conversation Vault folders...</td></tr>`;
 
   try {
     const res = await fetch("/api/databank/items");
@@ -2750,7 +2768,7 @@ async function loadVaultModalData() {
     vaultModalItems = await res.json();
   } catch (e) {
     console.error("Error fetching databank items for vault export:", e);
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-rose-500">Failed to load folders.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-rose-500">Failed to load folders.</td></tr>`;
     return;
   }
 
@@ -2791,6 +2809,19 @@ async function loadVaultModalData() {
   updateVaultModalBreadcrumb();
   renderVaultModalTable();
   updateVaultSaveButtonState();
+
+  if (childFolders.length === 0) {
+    showSessionNotification(
+      `<div style="display:flex;flex-direction:column;gap:6px;">
+        <span>No folders found. Please create a folder to save your session.</span>
+        <div>
+        <div style="mb-2">
+        <img src="/images/CreateNewFolderHint.png" alt="Create New Folder" style="max-width:180px;height:auto;border-radius:6px;border:1px solid #e2e8f0;background:#ffffff;padding:2px;" />
+      </div>`,
+      true,
+      10000,
+    );
+  }
 }
 
 function renderVaultModalTable() {
@@ -2866,12 +2897,11 @@ function renderVaultModalTable() {
                         <i class="material-icons" style="font-size:18px;color:${rootColor};">keyboard_arrow_down</i>
                     </span>
                     ${rootBoxIcon}
-                    <span style="font-weight:500;color:#1e293b;">${escapeHtml(vaultModalRootItem.name)}</span>
+                    <span style="font-weight:500;color:#1e293b;">Conversations</span>
                 </div>
             </td>
             <td><span style="font-weight:600;color:${rootColor};">Folder</span></td>
             <td><span style="font-weight:600;color:${rootColor};">${typeof formatFileSize === "function" ? formatFileSize(totalRootSize) : totalRootSize}</span></td>
-            <td><span style="color:#475569;">-</span></td>
             <td><span style="color:#475569;">${escapeHtml(vaultModalRootItem.attachedBy || "System")}</span></td>
             <td><span style="color:#475569;">-</span></td>
         </tr>
@@ -2880,7 +2910,7 @@ function renderVaultModalTable() {
   // 2. Action row: "+ Create New Folder" directly under Sessions
   html += `
         <tr class="hover:bg-blue-50/50 cursor-pointer">
-            <td colspan="6" style="padding: 8px 14px; border-right: none;" id="vaultOpenCreateFolderBtn">
+            <td colspan="5" style="padding: 8px 14px; border-right: none;" id="vaultOpenCreateFolderBtn">
                 <div class="flex items-center gap-2 cursor-pointer text-[#1544a4] hover:text-[#0c2b64] font-medium text-xs" style="padding-left: 28px;">
                     <i class="material-icons text-[#1544a4]" style="font-size: 19px;">add_circle</i>
                     <span style="color:#1544a4;font-weight:500;font-size:12px;">Create New Folder</span>
@@ -2917,9 +2947,8 @@ function renderVaultModalTable() {
                 </td>
                 <td><span style="font-weight:600;color:${folderColor};">Folder</span></td>
                 <td><span style="font-weight:600;color:${folderColor};">${typeof formatFileSize === "function" ? formatFileSize(folderSize) : folderSize}</span></td>
-                <td style="max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><span style="color:#475569;" class="truncate block max-w-[200px]" title="${escapeHtml(folder.myRef || "")}">${escapeHtml(folder.myRef || "")}</span></td>
                 <td><span style="color:#475569;">${escapeHtml(folder.attachedBy || "")}</span></td>
-                <td><span style="color:#475569;">${escapeHtml(folder.attachedOn || "")}</span></td>
+                <td><span style="color:#475569;">${escapeHtml(formatAttachedOn(folder.attachedOn))}</span></td>
             </tr>
         `;
   });
@@ -2927,7 +2956,6 @@ function renderVaultModalTable() {
   // Filler row to ensure vertical borders stretch full height to the bottom
   html += `
         <tr class="vault-filler-row">
-            <td></td>
             <td></td>
             <td></td>
             <td></td>

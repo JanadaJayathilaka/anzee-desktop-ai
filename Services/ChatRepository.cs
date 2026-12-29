@@ -12,21 +12,21 @@ public class ChatRepository
     private readonly ChatDatabase _database;
     private readonly DocumentRepository _documentRepository;
 
-   public ChatRepository(
-    ChatDatabase database,
-    DocumentRepository documentRepository)
-{
-    _database = database;
-    _documentRepository = documentRepository;
-}
+    public ChatRepository(
+     ChatDatabase database,
+     DocumentRepository documentRepository)
+    {
+        _database = database;
+        _documentRepository = documentRepository;
+    }
 
     public async Task<ChatSession> CreateSession(ChatSession session)
-{
-    using var db = _database.OpenConnection();
+    {
+        using var db = _database.OpenConnection();
 
-    
-    var id = await db.ExecuteScalarAsync<long>(
-        @"
+
+        var id = await db.ExecuteScalarAsync<long>(
+            @"
         INSERT INTO Sessions
         (
             Title,
@@ -44,19 +44,19 @@ public class ChatRepository
 
         SELECT last_insert_rowid();
         ",
-        session);
+            session);
 
-    session.Id = (int)id;
+        session.Id = (int)id;
 
-    return session;
-}
+        return session;
+    }
 
-    public async Task<ChatSession> EnsureSessionAsync(int  sessionId)
+    public async Task<ChatSession> EnsureSessionAsync(int sessionId)
     {
         if (sessionId <= 0)
-{
-    throw new ArgumentException("Invalid session id.", nameof(sessionId));
-}
+        {
+            throw new ArgumentException("Invalid session id.", nameof(sessionId));
+        }
 
         var session = new ChatSession
         {
@@ -72,54 +72,54 @@ public class ChatRepository
     }
 
     public async Task<List<ChatSession>> GetSessions()
-{
-    using var db = _database.OpenConnection();
+    {
+        using var db = _database.OpenConnection();
 
-    const string sql = @"
+        const string sql = @"
         SELECT Id, Title, Description, CreatedAt, UpdatedAt, Exported
         FROM Sessions
         WHERE Exported = 1
         ORDER BY UpdatedAt DESC;";
 
-    var result = await db.QueryAsync<ChatSession>(sql);
+        var result = await db.QueryAsync<ChatSession>(sql);
 
-    return result.ToList();
-}
+        return result.ToList();
+    }
 
 
 
-public async Task SetSessionExported(int sessionId, bool exported)
-{
-    using var db = _database.OpenConnection();
+    public async Task SetSessionExported(int sessionId, bool exported)
+    {
+        using var db = _database.OpenConnection();
 
-    await db.ExecuteAsync(
-        """
+        await db.ExecuteAsync(
+            """
         UPDATE Sessions
         SET Exported = @Exported
         WHERE Id = @Id
         """,
-        new
-        {
-            Id = sessionId,
-            Exported = exported ? 1 : 0
-        });
-}
+            new
+            {
+                Id = sessionId,
+                Exported = exported ? 1 : 0
+            });
+    }
 
 
-public async Task<ChatSession?> GetSession(int sessionId)
-{
-    using var db = _database.OpenConnection();
+    public async Task<ChatSession?> GetSession(int sessionId)
+    {
+        using var db = _database.OpenConnection();
 
-    const string sql = @"
+        const string sql = @"
         SELECT Id, Title, Description, CreatedAt, UpdatedAt, Exported
         FROM Sessions
         WHERE Id = @Id
         LIMIT 1;";
 
-    return await db.QuerySingleOrDefaultAsync<ChatSession>(
-        sql,
-        new { Id = sessionId });
-}
+        return await db.QuerySingleOrDefaultAsync<ChatSession>(
+            sql,
+            new { Id = sessionId });
+    }
 
     public async Task UpdateSession(int sessionId, string? title = null, string? description = null)
     {
@@ -214,16 +214,16 @@ public async Task<ChatSession?> GetSession(int sessionId)
         CreatedAt = message.CreatedAt
     },
     transaction);
-   
 
-message.Id = (int)id;
-await UpdateSessionTimestampAsync(db, transaction, sessionId);
 
-transaction.Commit();
+        message.Id = (int)id;
+        await UpdateSessionTimestampAsync(db, transaction, sessionId);
 
-return message;
+        transaction.Commit();
 
- }
+        return message;
+
+    }
 
 
     public async Task<ChatHistoryMessage> AddAiResponse(int sessionId, int userMessageId, string modelName, string content)
@@ -299,38 +299,38 @@ return message;
         CreatedAt = message.CreatedAt
     },
     transaction);
-  
 
-message.Id = (int)id;
-await UpdateSessionTimestampAsync(db, transaction, sessionId);
 
-transaction.Commit();
+        message.Id = (int)id;
+        await UpdateSessionTimestampAsync(db, transaction, sessionId);
 
-return message;
+        transaction.Commit();
 
-  }
+        return message;
 
-  public async Task<ChatHistoryMessage> AddMessage(ChatHistoryMessage message)
-{
-    if (string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase))
-    {
-        if (message.ParentId == null)
-        {
-            throw new ArgumentException("ParentId is required for an AI response.");
-        }
-
-        return await AddAiResponse(
-            message.SessionId,
-            message.ParentId.Value,
-            message.ModelName ?? "Assistant",
-            message.Content);
     }
 
-    return await AddUserMessage(
-        message.SessionId,
-        message.Content,
-        message.Role);
-}
+    public async Task<ChatHistoryMessage> AddMessage(ChatHistoryMessage message)
+    {
+        if (string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase))
+        {
+            if (message.ParentId == null)
+            {
+                throw new ArgumentException("ParentId is required for an AI response.");
+            }
+
+            return await AddAiResponse(
+                message.SessionId,
+                message.ParentId.Value,
+                message.ModelName ?? "Assistant",
+                message.Content);
+        }
+
+        return await AddUserMessage(
+            message.SessionId,
+            message.Content,
+            message.Role);
+    }
 
     public async Task<List<ChatConversationItem>> GetConversation(int sessionId)
     {
@@ -363,18 +363,19 @@ return message;
                 Timestamp = userMessage.CreatedAt
             };
 
-                item.Documents =
-    await _documentRepository.GetDocumentsForMessage(
-        userMessage.Id);
+            item.Documents =
+await _documentRepository.GetDocumentsForMessage(
+    userMessage.Id);
 
-item.Images =
-    await _documentRepository.GetImagesForMessage(
-        userMessage.Id);
+            item.Images =
+                await _documentRepository.GetImagesForMessage(
+                    userMessage.Id);
 
             if (aiResponses.Count == 1)
             {
                 item.Answer = aiResponses[0].Content;
                 item.Model = aiResponses[0].ModelName;
+                item.AnswerTimestamp = aiResponses[0].CreatedAt;
             }
             else if (aiResponses.Count > 1)
             {
@@ -382,7 +383,8 @@ item.Images =
                     .Select(response => new ChatResponseItem
                     {
                         Model = response.ModelName,
-                        Answer = response.Content
+                        Answer = response.Content,
+                        CreatedAt = response.CreatedAt
                     })
                     .ToList();
             }

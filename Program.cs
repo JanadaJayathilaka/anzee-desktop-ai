@@ -613,7 +613,7 @@ async (
     ChatRepository repository,
     DataBankRepository dataBankRepository) =>
 {
-    return await ExportSessionInternal(id, req?.TargetFolderId, req?.Title, req?.Description, repository, dataBankRepository);
+    return await ExportSessionInternal(id, req?.TargetFolderId, req?.Title, req?.Description, req?.UserName, repository, dataBankRepository);
 });
 
 app.MapGet("/api/chat/session/{id}/export",
@@ -622,7 +622,7 @@ async (
     ChatRepository repository,
     DataBankRepository dataBankRepository) =>
 {
-    return await ExportSessionInternal(id, null, null, null, repository, dataBankRepository);
+    return await ExportSessionInternal(id, null, null, null, null, repository, dataBankRepository);
 });
 
 async Task<IResult> ExportSessionInternal(
@@ -630,6 +630,7 @@ async Task<IResult> ExportSessionInternal(
     int? targetFolderId,
     string? customTitle,
     string? customDescription,
+    string? customUserName,
     ChatRepository repository,
     DataBankRepository dataBankRepository)
 {
@@ -657,6 +658,7 @@ async Task<IResult> ExportSessionInternal(
         : $"Exported session {session.Id}";
 
     var messages = await repository.GetConversation(id);
+    var userDisplayName = !string.IsNullOrWhiteSpace(customUserName) ? customUserName.Trim() : "USER";
 
     var html = new StringBuilder();
 
@@ -744,8 +746,8 @@ async Task<IResult> ExportSessionInternal(
 
         <div class="text-sm text-slate-600 mt-4">
             <div>Session ID: {session.Id}</div>
-            <div>Created: {session.CreatedAt:yyyy-MM-dd HH:mm:ss}</div>
-            <div>Updated: {session.UpdatedAt:yyyy-MM-dd HH:mm:ss}</div>
+            <div>Created: {FormatExportDateTime(session.CreatedAt)}</div>
+            <div>Updated: {FormatExportDateTime(session.UpdatedAt)}</div>
 """);
 
     if (!string.IsNullOrWhiteSpace(descriptionToUse))
@@ -770,12 +772,13 @@ async Task<IResult> ExportSessionInternal(
         {
             html.AppendLine($"""
         <div class="user-bubble">
-            <div class="meta-text font-semibold mb-1 text-blue-600">
-                USER
-            </div>
-
-            <div class="timestamp text-xs">
-                {message.Timestamp:yyyy-MM-dd HH:mm:ss}
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+                <span class="meta-text font-semibold text-blue-600">
+                    {HtmlEncode(userDisplayName)}
+                </span>
+                <span class="meta-text text-xs">
+                    {FormatExportDateTime(message.Timestamp)}
+                </span>
             </div>
 
             <div class="text-slate-800 text-lg ">
@@ -837,9 +840,13 @@ async Task<IResult> ExportSessionInternal(
             foreach (var resp in message.Responses)
             {
                 var modelLabel = !string.IsNullOrWhiteSpace(resp.Model) ? resp.Model : "AI Assistant";
+                var respTime = FormatExportDateTime(resp.CreatedAt ?? message.Timestamp);
                 html.AppendLine($"""
         <div class="ai-bubble">
-            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+                <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                <span class="meta-text text-xs">{respTime}</span>
+            </div>
             <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(resp.Answer)}</div>
         </div>
 """);
@@ -848,9 +855,13 @@ async Task<IResult> ExportSessionInternal(
         else if (!string.IsNullOrWhiteSpace(message.Answer))
         {
             var modelLabel = !string.IsNullOrWhiteSpace(message.Model) ? message.Model : "AI Assistant";
+            var respTime = FormatExportDateTime(message.AnswerTimestamp ?? message.Timestamp);
             html.AppendLine($"""
         <div class="ai-bubble">
-            <div class="meta-text font-semibold mb-1 text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+                <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                <span class="meta-text text-xs">{respTime}</span>
+            </div>
             <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(message.Answer)}</div>
         </div>
 """);
@@ -2356,6 +2367,19 @@ async (int id, DataBankItem patch, DataBankRepository dataBankRepository, ChatRe
     existing.IsSession = existing.IsSession || patch.IsSession;
 
     await dataBankRepository.UpdateItem(existing);
+
+    if (!string.IsNullOrWhiteSpace(existing.Path) &&
+        File.Exists(existing.Path) &&
+        string.Equals(existing.FileExtension, ".html", StringComparison.OrdinalIgnoreCase))
+    {
+        var htmlContent = await File.ReadAllTextAsync(existing.Path);
+        var updatedHtml = SyncExportedHtmlTitle(htmlContent, existing.Name);
+        if (updatedHtml != htmlContent)
+        {
+            await File.WriteAllTextAsync(existing.Path, updatedHtml, Encoding.UTF8);
+        }
+    }
+
     return Results.Ok(existing);
 });
 
@@ -2449,7 +2473,7 @@ async (int id, DataBankRepository dataBankRepository) =>
 
 // GET download a file by item id (streams to browser → user's Downloads folder)
 app.MapGet("/api/databank/download/{id}",
-async (int id, DataBankRepository dataBankRepository) =>
+async (int id, string? userName, string? format, DataBankRepository dataBankRepository) =>
 {
     var item = await dataBankRepository.GetItem(id);
     if (item == null || string.IsNullOrWhiteSpace(item.Path) || !File.Exists(item.Path))
@@ -2474,7 +2498,32 @@ async (int id, DataBankRepository dataBankRepository) =>
         _ => "application/octet-stream"
     };
 
-    var downloadName = item.Name + item.FileExtension;
+    var isPdfRequest = string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase);
+    var downloadName = item.Name + (isPdfRequest ? ".pdf" : item.FileExtension);
+
+    if (string.Equals(item.FileExtension, ".html", StringComparison.OrdinalIgnoreCase))
+    {
+        var htmlContent = await File.ReadAllTextAsync(item.Path);
+        var syncedHtml = SyncExportedHtmlTitle(htmlContent, item.Name);
+        syncedHtml = SyncExportedHtmlDateTimes(syncedHtml);
+        if (!string.IsNullOrWhiteSpace(userName))
+        {
+            syncedHtml = SyncExportedHtmlUserLabel(syncedHtml, userName);
+        }
+
+        if (isPdfRequest)
+        {
+            var pdfBytes = await ConvertHtmlToPdfAsync(syncedHtml);
+            if (pdfBytes != null && pdfBytes.Length > 0)
+            {
+                return Results.File(pdfBytes, "application/pdf", downloadName);
+            }
+            return Results.Problem("Failed to generate PDF from exported HTML.", statusCode: 500);
+        }
+
+        return Results.File(Encoding.UTF8.GetBytes(syncedHtml), mimeType, downloadName);
+    }
+
     var bytes = await File.ReadAllBytesAsync(item.Path);
     return Results.File(bytes, mimeType, downloadName);
 });
@@ -3936,6 +3985,122 @@ static async Task<string> GetCurrentLicenseUserEmailAsync(ChatDatabase database)
     return "";
 }
 
+static string FormatExportDateTime(DateTime? dt)
+{
+    return dt.HasValue
+        ? dt.Value.ToString("yyyy MMM dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+        : "";
+}
+
+static string SyncExportedHtmlDateTimes(string htmlContent)
+{
+    if (string.IsNullOrWhiteSpace(htmlContent))
+        return htmlContent;
+
+    return System.Text.RegularExpressions.Regex.Replace(
+        htmlContent,
+        @"\b(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\b",
+        m => DateTime.TryParseExact(
+            m.Groups[1].Value,
+            "yyyy-MM-dd HH:mm:ss",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out var dt)
+            ? FormatExportDateTime(dt)
+            : m.Value);
+}
+
+static string SyncExportedHtmlTitle(string htmlContent, string newTitle)
+{
+    if (string.IsNullOrWhiteSpace(htmlContent) || string.IsNullOrWhiteSpace(newTitle))
+        return htmlContent;
+
+    var encodedTitle = System.Net.WebUtility.HtmlEncode(newTitle.Trim());
+    return System.Text.RegularExpressions.Regex.Replace(
+        htmlContent,
+        @"(<h1\b[^>]*>)([\s\S]*?)(</h1>)",
+        $"$1\n            {encodedTitle}\n        $3",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+}
+
+static string SyncExportedHtmlUserLabel(string htmlContent, string userDisplayName)
+{
+    if (string.IsNullOrWhiteSpace(htmlContent) || string.IsNullOrWhiteSpace(userDisplayName) || userDisplayName == "USER")
+        return htmlContent;
+
+    var encodedUser = System.Net.WebUtility.HtmlEncode(userDisplayName.Trim());
+    return System.Text.RegularExpressions.Regex.Replace(
+        htmlContent,
+        @"(<(?:div|span) class=""meta-text font-semibold[^""]*text-blue-600"">\s*)USER(\s*</(?:div|span)>)",
+        $"$1{encodedUser}$2",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+}
+
+static List<string> GetChromiumBrowserCandidates()
+{
+    var progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+    var progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    return new List<string>
+    {
+        Path.Combine(progFilesX86, @"Microsoft\Edge\Application\msedge.exe"),
+        Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"),
+        Path.Combine(localAppData, @"Microsoft\Edge\Application\msedge.exe"),
+        Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"),
+        Path.Combine(progFilesX86, @"Google\Chrome\Application\chrome.exe"),
+        Path.Combine(localAppData, @"Google\Chrome\Application\chrome.exe"),
+        Path.Combine(progFiles, @"BraveSoftware\Brave-Browser\Application\brave.exe"),
+        Path.Combine(localAppData, @"BraveSoftware\Brave-Browser\Application\brave.exe")
+    };
+}
+
+static async Task<byte[]?> ConvertHtmlToPdfAsync(string htmlContent)
+{
+    var tempDir = Path.Combine(Path.GetTempPath(), "AnzeePdfExport_" + Guid.NewGuid().ToString("N"));
+    var profileDir = Path.Combine(tempDir, "profile");
+    Directory.CreateDirectory(profileDir);
+    var htmlPath = Path.Combine(tempDir, "export.html");
+    var pdfPath = Path.Combine(tempDir, "export.pdf");
+
+    try
+    {
+        await File.WriteAllTextAsync(htmlPath, htmlContent, Encoding.UTF8);
+        var htmlUri = new Uri(htmlPath).AbsoluteUri;
+        var args = $"--headless=new --disable-gpu --no-pdf-header-footer --user-data-dir=\"{profileDir}\" --print-to-pdf=\"{pdfPath}\" \"{htmlUri}\"";
+
+        foreach (var browserPath in GetChromiumBrowserCandidates())
+        {
+            if (!File.Exists(browserPath)) continue;
+            try
+            {
+                using var proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = browserPath,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true
+                });
+                if (proc != null)
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    await proc.WaitForExitAsync(cts.Token);
+                    if (File.Exists(pdfPath) && new FileInfo(pdfPath).Length > 0)
+                        return await File.ReadAllBytesAsync(pdfPath);
+                }
+            }
+            catch { }
+        }
+    }
+    finally
+    {
+        try { Directory.Delete(tempDir, recursive: true); } catch { }
+    }
+
+    return null;
+}
+
 static async Task<(bool Synced, string? RefID, string? CusId, string FirstName, string LastName, string Cname)> SyncLicenseUserToSqliteAsync(
     string email,
     ChatDatabase database,
@@ -4991,20 +5156,7 @@ static void LaunchDesktopApp(string url)
 {
     if (OperatingSystem.IsWindows())
     {
-        var candidates = new List<string>();
-
-        var progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-        candidates.Add(Path.Combine(progFilesX86, @"Microsoft\Edge\Application\msedge.exe"));
-        candidates.Add(Path.Combine(progFiles, @"Microsoft\Edge\Application\msedge.exe"));
-        candidates.Add(Path.Combine(localAppData, @"Microsoft\Edge\Application\msedge.exe"));
-        candidates.Add(Path.Combine(progFiles, @"Google\Chrome\Application\chrome.exe"));
-        candidates.Add(Path.Combine(progFilesX86, @"Google\Chrome\Application\chrome.exe"));
-        candidates.Add(Path.Combine(localAppData, @"Google\Chrome\Application\chrome.exe"));
-        candidates.Add(Path.Combine(progFiles, @"BraveSoftware\Brave-Browser\Application\brave.exe"));
-        candidates.Add(Path.Combine(localAppData, @"BraveSoftware\Brave-Browser\Application\brave.exe"));
+        var candidates = GetChromiumBrowserCandidates();
 
         const string disableWritingAssistFlags = "--disable-features=msEdgeCompose,msEdgeWritingAssistance,msEdgeEditor,Compose,WritingAssistance";
         var appLaunchArgs = $"--app=\"{url}\" --window-size=1500,920 {disableWritingAssistFlags}";

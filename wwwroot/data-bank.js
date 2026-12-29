@@ -313,12 +313,12 @@ function fileRepoRenderTable(searchTerm) {
                 <div class="fileRepo-titleCell ${indentClass}">
                     ${chevron}
                     ${fileRepoGetBoxIcon(node.type, colorLevel)}
-                    <span style="font-weight:500;color:#1e293b;">${escapeHtml(node.name || '')}</span>
+                    <span style="font-weight:500;color:#1e293b;" title="${escapeHtml(node.name || '')}">${escapeHtml((node.name || '').length > 50 ? (node.name || '').slice(0, 50) + '...' : (node.name || ''))}</span>
                 </div>
             </td>
             <td><span style="font-weight:600;color:${itemColor};">${escapeHtml(node.type || '')}</span></td>
             <td><span style="font-weight:600;color:${itemColor};">${formatFileSize(node.calculatedSize)}</span></td>
-            <td><span style="color:#475569;">${escapeHtml(node.attachedBy || '')}</span></td>
+            <td><span style="color:#475569; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(node.attachedBy || '')}">${escapeHtml(node.attachedBy || '')}</span></td>
             <td><span style="color:#475569;">${escapeHtml(fileRepoFormatAttachedOn(node.attachedOn))}</span></td>
             <td>
                 <div class="fileRepo-actions">
@@ -326,7 +326,7 @@ function fileRepoRenderTable(searchTerm) {
                 ? `<button class="fileRepo-actionBtn" onclick="fileRepoOpenAddModal(${node.id})" title="Add folder">
                                <i class="material-icons" style="color:${getLevelColor(node.level)};font-size:19px;">add_circle</i>
                            </button>`
-                : `<div style="width:26px;display:inline-block;"></div>`}
+                : `<div style="width:24px;height:24px;flex-shrink:0;display:inline-block;"></div>`}
                     <button class="fileRepo-actionBtn"
                         id="fileRepoRestoreBtn-${node.id}"
                         title="${isRestoring ? 'Moving to main chat sessions...' : 'Restore to sessions'}"
@@ -339,6 +339,12 @@ function fileRepoRenderTable(searchTerm) {
                         style="${isFolder ? 'opacity:0.3;pointer-events:none;' : ''}"
                         onclick="downloadDataBankFile(${node.id})">
                         <i class="material-icons" style="color:#1e293b;font-size:18px;">file_download</i>
+                    </button>
+                    <button class="fileRepo-actionBtn" title="PDF"
+                        style="${isFolder ? 'opacity:0.3;pointer-events:none;' : ''}"
+                        ${isFolder ? 'disabled' : ''}
+                        onclick="downloadDataBankPdf(${node.id})">
+                        <img src="/images/pdf.png" alt="PDF" style="width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;object-fit:contain;vertical-align:middle;display:inline-block;" />
                     </button>
                     <button class="fileRepo-actionBtn" title="Edit"
                         style="${isRoot ? 'opacity:0.3;pointer-events:none;' : ''}"
@@ -933,7 +939,16 @@ async function fileRepoRestoreItem(itemId) {
 // Download
 // ──────────────────────────────────────────────────────────────
 function downloadDataBankFile(itemId) {
-    window.location.href = `/api/databank/download/${itemId}`;
+    const userName = document.getElementById('userName')?.textContent?.trim() || '';
+    const query = userName ? `?userName=${encodeURIComponent(userName)}` : '';
+    window.location.href = `/api/databank/download/${itemId}${query}`;
+}
+
+function downloadDataBankPdf(itemId) {
+    const userName = document.getElementById('userName')?.textContent?.trim() || '';
+    const params = new URLSearchParams({ format: 'pdf' });
+    if (userName) params.set('userName', userName);
+    window.location.href = `/api/databank/download/${itemId}?${params.toString()}`;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -1079,7 +1094,7 @@ function makeDataBankDraggable() {
 //     let modal = document.getElementById('modFileRepository');
 //     if (!modal) {
 //         try {
-//             const res = await fetch('/data-bank.html');
+//             const res = await fetch('/data-bank.html', { cache: 'no-store' });
 //             const text = await res.text();
 //             const doc = new DOMParser().parseFromString(text, 'text/html');
 
@@ -1133,7 +1148,7 @@ async function openDataBank() {
 
     if (!modal) {
         try {
-            const res = await fetch('/data-bank.html');
+            const res = await fetch('/data-bank.html', { cache: 'no-store' });
             const text = await res.text();
 
             const doc =

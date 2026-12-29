@@ -3169,6 +3169,7 @@ async function exportSessionById(
           title: title || session.title,
           description:
             description !== undefined ? description : session.description || "",
+          userName: document.getElementById("userName")?.textContent?.trim() || "",
         }),
       },
     );

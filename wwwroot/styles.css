@@ -1082,6 +1082,7 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-tableContainer {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
     border: 1px solid #d1d5db;
     border-radius: 12px;
     background-color: #ffffff;
@@ -1140,6 +1141,8 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-table th:last-child {
     border-top-right-radius: 11px;
     border-right: none !important;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
 .fileRepo-table td {
@@ -1153,6 +1156,8 @@ body:not(.data-bank-standalone) #modFileRepository {
 
 .fileRepo-table td:last-child {
     border-right: none;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
 .fileRepo-descText {
@@ -1211,6 +1216,16 @@ body:not(.data-bank-standalone) #modFileRepository {
     display: flex;
     align-items: center;
     gap: 4px;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.fileRepo-titleCell > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .fileRepo-indent0 {
@@ -1334,12 +1349,18 @@ body:not(.data-bank-standalone) #modFileRepository {
 .fileRepo-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 3px;
+}
+
+#fileRepoTable thead th:last-child {
+    text-align: center;
 }
 
 .fileRepo-actionBtn {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
     border-radius: 6px;
     border: none;
     background: transparent;

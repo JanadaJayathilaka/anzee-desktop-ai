@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -23,7 +24,7 @@ public class ChatDatabase
 
         _connectionString = $"Data Source={databasePath}";
     }
-    
+
 
     public SqliteConnection OpenConnection()
     {
@@ -276,25 +277,25 @@ ON DataBankItems(ParentId);
 
 
 
-try
-{
-    db.Execute(
-        "ALTER TABLE Sessions ADD COLUMN Exported INTEGER NOT NULL DEFAULT 1;");
-}
-catch
-{
-    // Column already exists
-}
+        try
+        {
+            db.Execute(
+                "ALTER TABLE Sessions ADD COLUMN Exported INTEGER NOT NULL DEFAULT 1;");
+        }
+        catch
+        {
+            // Column already exists
+        }
 
-try
-{
-    db.Execute(
-        "ALTER TABLE Sessions ADD COLUMN Description TEXT NOT NULL DEFAULT '';");
-}
-catch
-{
-    // Column already exists
-}
+        try
+        {
+            db.Execute(
+                "ALTER TABLE Sessions ADD COLUMN Description TEXT NOT NULL DEFAULT '';");
+        }
+        catch
+        {
+            // Column already exists
+        }
 
         try
         {
@@ -339,6 +340,7 @@ catch
         catch
         {
             // Column or table already exists
+            Console.WriteLine("Column or table already exists");
         }
 
         try
@@ -349,6 +351,7 @@ catch
         catch
         {
             // Column already exists
+            Console.WriteLine("Column already exists");
         }
 
         try
@@ -359,6 +362,7 @@ catch
         catch
         {
             // Column already exists
+            Console.WriteLine("Column already exists");
         }
 
         try
@@ -369,6 +373,7 @@ catch
         catch
         {
             // Table might not exist or already updated
+            Console.WriteLine("Table might not exist or already updated");
         }
 
         try
@@ -380,6 +385,7 @@ catch
         catch
         {
             // Best effort
+            Console.WriteLine("Best effort");
         }
 
         try
@@ -422,6 +428,7 @@ catch
         catch
         {
             // Best effort
+            Console.WriteLine("Best effort");
         }
 
         try

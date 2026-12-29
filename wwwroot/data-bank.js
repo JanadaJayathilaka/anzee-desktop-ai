@@ -10,6 +10,9 @@
 // ──────────────────────────────────────────────────────────────
 let fileRepoData = [];          // flat list from server (DataBankItem[])
 let expandedState = {};         // { [id]: boolean }  – persists across re-renders
+let expandedFileState = {};     // { [id]: boolean }  – file chat preview expand state
+let fileMessagesCache = {};     // { [id]: Array<{ index, role, senderLabel, timestamp, content }> }
+let fileCheckedMessages = {};   // { [id]: Set<number> }
 
 let fileRepoCurrentParent = null;
 let fileRepoEditMode = false;
@@ -281,6 +284,7 @@ function fileRepoRenderTable(searchTerm) {
         }
 
         const isFolder = node.type === 'Folder';
+        const isHtmlFile = !isFolder && (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1' || node.fileExtension === '.html' || /Exported session/i.test(node.myRef || ''));
         const indentClass = `fileRepo-indent${Math.min(node.level, 4)}`;
 
         // Folders use their own level color; Files inherit their parent folder's level color
@@ -288,6 +292,7 @@ function fileRepoRenderTable(searchTerm) {
         const itemColor = getLevelColor(colorLevel);
         const isRoot = (node.parentId === 0);
         const isExpanded = terms.length > 0 ? true : (expandedState[node.id] !== false);
+        const isFileExpanded = isHtmlFile && expandedFileState[node.id] === true;
         const isRestoring = inFlightRestores.has(node.id);
         const canRestore = !isFolder &&
             (node.isSession === true || node.isSession === 1 || node.isSession === 'true' || node.isSession === '1' || node.fileExtension === '.html' || /Exported session/i.test(node.myRef || '')) &&
@@ -299,14 +304,20 @@ function fileRepoRenderTable(searchTerm) {
         row.className = node.level > 0 ? 'fileRepo-nestedRow' : '';
         if (visible) row.classList.add('fileRepo-visible');
 
-        // Chevron icon for folders
+        // Chevron icon for folders and HTML session files
         const chevron = isFolder
             ? `<span class="fileRepo-expandIcon" onclick="fileRepoToggleExpand(${node.id})" style="cursor:pointer;">
                    <i class="material-icons" style="font-size:18px;color:${getLevelColor(node.level)};">
                        ${isExpanded ? 'keyboard_arrow_down' : 'chevron_right'}
                    </i>
                </span>`
-            : `<span style="width:18px;display:inline-block;"></span>`;
+            : isHtmlFile
+                ? `<span class="fileRepo-expandIcon" onclick="fileRepoToggleFileExpand(${node.id})" style="cursor:pointer;" title="Show conversation">
+                       <i class="material-icons" style="font-size:18px;color:${itemColor};">
+                           ${isFileExpanded ? 'keyboard_arrow_down' : 'chevron_right'}
+                       </i>
+                   </span>`
+                : `<span style="width:18px;display:inline-block;"></span>`;
 
         row.innerHTML = `
             <td>
@@ -361,6 +372,24 @@ function fileRepoRenderTable(searchTerm) {
 
         tbody.appendChild(row);
 
+        // If this HTML session file is expanded, render the full chat inside the Title column
+        if (isHtmlFile && isFileExpanded) {
+            const chatRow = document.createElement('tr');
+            chatRow.id = `fileRepoChatRow-${node.id}`;
+            chatRow.className = 'fileRepo-visible fileRepo-chatRow';
+            chatRow.innerHTML = `
+                <td class="fileRepo-chatCell">
+                    ${fileRepoRenderChatPreview(node.id)}
+                </td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+            `;
+            tbody.appendChild(chatRow);
+        }
+
         // Recurse into children only if folder is expanded
         if (isFolder && isExpanded && node.children.length > 0) {
             node.children.forEach(child => renderNode(child, visible));
@@ -391,6 +420,179 @@ function fileRepoToggleExpand(id) {
     if (!item || item.type !== 'Folder') return;
     expandedState[id] = expandedState[id] === false ? true : false;
     fileRepoRenderTable();
+}
+
+function fileRepoResetToInitialState() {
+    fileCheckedMessages = {};
+    expandedFileState = {};
+    expandedState = {};
+    fileRepoData.forEach(item => {
+        if (item.type === 'Folder') {
+            expandedState[item.id] = false;
+        }
+    });
+
+    const searchInput = document.getElementById('tFileRepositoryGridSearch');
+    if (searchInput) {
+        searchInput.value = '';
+    }
+
+    fileRepoRenderTable();
+}
+
+async function fileRepoToggleFileExpand(id) {
+    const isNowExpanded = !expandedFileState[id];
+    expandedFileState[id] = isNowExpanded;
+
+    if (isNowExpanded && !fileMessagesCache[id]) {
+        fileRepoRenderTable();
+        try {
+            const userName = document.getElementById('userName')?.textContent?.trim() || '';
+            const query = userName ? `?userName=${encodeURIComponent(userName)}` : '';
+            const res = await fetch(`/api/databank/items/${id}/messages${query}`);
+            if (!res.ok) throw new Error('Failed to load conversation messages');
+            const data = await res.json();
+            fileMessagesCache[id] = Array.isArray(data.messages) ? data.messages : [];
+        } catch (err) {
+            console.error('Error loading vault chat messages:', err);
+            fileMessagesCache[id] = [];
+        }
+    }
+
+    fileRepoRenderTable();
+}
+
+function fileRepoRenderChatPreview(nodeId) {
+    const msgs = fileMessagesCache[nodeId];
+    if (!msgs) {
+        return `<div class="fileRepo-chatEmpty">Loading conversation...</div>`;
+    }
+    if (msgs.length === 0) {
+        return `<div class="fileRepo-chatEmpty">No messages found in this file.</div>`;
+    }
+
+    const checkedSet = fileCheckedMessages[nodeId] || new Set();
+    const itemsHtml = msgs.map((msg) => {
+        const isUser = msg.role === 'user';
+        const isChecked = checkedSet.has(msg.index);
+        const bubbleClass = isUser ? 'fileRepo-chatBubble-user' : 'fileRepo-chatBubble-ai';
+        const senderColor = isUser ? '#2563eb' : '#9333ea';
+
+        return `
+            <div class="fileRepo-chatMsgRow">
+                <div class="fileRepo-msgControls">
+                    <input type="checkbox"
+                        class="fileRepo-msgCheck"
+                        title="Select message"
+                        ${isChecked ? 'checked' : ''}
+                        onchange="fileRepoToggleMsgCheck(${nodeId}, ${msg.index}, this.checked)" />
+                    <button type="button"
+                        class="fileRepo-msgActionBtn"
+                        title="Download checked messages as PDF"
+                        onclick="fileRepoDownloadCheckedPdf(${nodeId}, ${msg.index})">
+                        <img src="/images/pdf.png" alt="PDF" style="width:15px;height:15px;object-fit:contain;" />
+                    </button>
+                    <button type="button"
+                        class="fileRepo-msgActionBtn"
+                        title="Copy checked messages"
+                        onclick="fileRepoCopyCheckedMessages(${nodeId}, ${msg.index})">
+                        <img src="/images/copy.png" alt="Copy" style="width:15px;height:15px;object-fit:contain;" />
+                    </button>
+                </div>
+                <div class="fileRepo-chatBubble ${bubbleClass}">
+                    <div class="fileRepo-chatBubbleHeader">
+                        <span style="font-weight:600;color:${senderColor};font-size:11px;">${escapeHtml(msg.senderLabel || (isUser ? 'USER' : 'AI Assistant'))}</span>
+                        <span style="color:#64748b;font-size:11px;">${escapeHtml(msg.timestamp || '')}</span>
+                    </div>
+                    <div class="fileRepo-chatBubbleBody">${escapeHtml(msg.content || '')}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    return `<div class="fileRepo-chatContainer">${itemsHtml}</div>`;
+}
+
+function fileRepoToggleMsgCheck(nodeId, msgIndex, isChecked) {
+    if (!fileCheckedMessages[nodeId]) {
+        fileCheckedMessages[nodeId] = new Set();
+    }
+    if (isChecked) {
+        fileCheckedMessages[nodeId].add(msgIndex);
+    } else {
+        fileCheckedMessages[nodeId].delete(msgIndex);
+    }
+}
+
+function fileRepoGetSelectedIndices(nodeId, fallbackIndex) {
+    const set = fileCheckedMessages[nodeId];
+    if (set && set.size > 0) {
+        return Array.from(set).sort((a, b) => a - b);
+    }
+    return [fallbackIndex];
+}
+
+async function fileRepoDownloadCheckedPdf(nodeId, fallbackIndex) {
+    const indices = fileRepoGetSelectedIndices(nodeId, fallbackIndex);
+    const userName = document.getElementById('userName')?.textContent?.trim() || '';
+    const item = fileRepoData.find(f => f.id === nodeId);
+    const fileName = `${(item && item.name) ? item.name : 'chat'}.pdf`;
+
+    try {
+        const res = await fetch(`/api/databank/items/${nodeId}/pdf`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ indices, userName })
+        });
+        if (!res.ok) {
+            throw new Error('Failed to generate PDF');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        console.error('Error downloading selected messages PDF:', err);
+        if (typeof showSessionNotification === 'function') {
+            showSessionNotification('Failed to generate PDF for selected messages.', true);
+        }
+    }
+}
+
+async function fileRepoCopyCheckedMessages(nodeId, fallbackIndex) {
+    const msgs = fileMessagesCache[nodeId] || [];
+    const indices = new Set(fileRepoGetSelectedIndices(nodeId, fallbackIndex));
+    const selected = msgs.filter(m => indices.has(m.index));
+    if (selected.length === 0) return;
+
+    const text = selected
+        .map(m => `${m.senderLabel}${m.timestamp ? ' (' + m.timestamp + ')' : ''}\n${m.content}`)
+        .join('\n\n');
+
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        }
+        if (typeof showSessionNotification === 'function') {
+            showSessionNotification(`Copied ${selected.length} message${selected.length > 1 ? 's' : ''} to clipboard.`);
+        }
+    } catch (err) {
+        console.error('Copy failed:', err);
+    }
 }
 
 // ──────────────────────────────────────────────────────────────

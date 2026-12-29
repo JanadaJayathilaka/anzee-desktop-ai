@@ -2528,6 +2528,46 @@ async (int id, string? userName, string? format, DataBankRepository dataBankRepo
     return Results.File(bytes, mimeType, downloadName);
 });
 
+// GET parsed messages of a DataBank session HTML item
+app.MapGet("/api/databank/items/{id}/messages",
+async (int id, string? userName, DataBankRepository dataBankRepository, ChatRepository chatRepository) =>
+{
+    var item = await dataBankRepository.GetItem(id);
+    if (item == null)
+        return Results.NotFound(new { error = "Item not found." });
+
+    var messages = await GetVaultItemMessagesAsync(item, chatRepository, userName);
+    return Results.Ok(new { id = item.Id, title = item.Name, messages });
+});
+
+// POST generate PDF for only the checked messages of a DataBank session item
+app.MapPost("/api/databank/items/{id}/pdf",
+async (int id, VaultPdfSelectionRequest req, DataBankRepository dataBankRepository, ChatRepository chatRepository) =>
+{
+    var item = await dataBankRepository.GetItem(id);
+    if (item == null)
+        return Results.NotFound(new { error = "Item not found." });
+
+    var allMessages = await GetVaultItemMessagesAsync(item, chatRepository, req.UserName);
+    var selectedSet = req.Indices != null && req.Indices.Length > 0
+        ? new HashSet<int>(req.Indices)
+        : null;
+
+    var selectedMessages = selectedSet != null
+        ? allMessages.Where(m => selectedSet.Contains(m.Index)).ToList()
+        : allMessages;
+
+    if (selectedMessages.Count == 0)
+        return Results.BadRequest(new { error = "No messages selected." });
+
+    var html = BuildHtmlForSelectedMessages(item.Name, selectedMessages);
+    var pdfBytes = await ConvertHtmlToPdfAsync(html);
+    if (pdfBytes == null || pdfBytes.Length == 0)
+        return Results.Problem("Failed to generate PDF.", statusCode: 500);
+
+    return Results.File(pdfBytes, "application/pdf", item.Name + ".pdf");
+});
+
 // ═══════════════════════════════════════════════════════════════
 
 
@@ -4099,6 +4139,170 @@ static async Task<byte[]?> ConvertHtmlToPdfAsync(string htmlContent)
     }
 
     return null;
+}
+
+static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
+    DataBankItem item,
+    ChatRepository chatRepository,
+    string? userNameOverride)
+{
+    var result = new List<VaultChatMessageDto>();
+    var userLabel = !string.IsNullOrWhiteSpace(userNameOverride) ? userNameOverride.Trim() : "USER";
+
+    int sessionId = 0;
+    var match = System.Text.RegularExpressions.Regex.Match(
+        item.MyRef ?? "",
+        @"Exported session (\d+)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    if (match.Success && int.TryParse(match.Groups[1].Value, out var parsedId))
+    {
+        sessionId = parsedId;
+    }
+
+    if (sessionId > 0)
+    {
+        var conv = await chatRepository.GetConversation(sessionId);
+        if (conv.Count > 0)
+        {
+            int idx = 0;
+            foreach (var message in conv)
+            {
+                if (!string.IsNullOrWhiteSpace(message.Question))
+                {
+                    result.Add(new VaultChatMessageDto(
+                        idx++,
+                        "user",
+                        userLabel,
+                        FormatExportDateTime(message.Timestamp),
+                        StripHtmlTags(message.Question)));
+                }
+
+                if (message.Responses != null && message.Responses.Any())
+                {
+                    foreach (var resp in message.Responses)
+                    {
+                        var modelLabel = !string.IsNullOrWhiteSpace(resp.Model) ? resp.Model : "AI Assistant";
+                        result.Add(new VaultChatMessageDto(
+                            idx++,
+                            "assistant",
+                            $"AI Assistant ({modelLabel})",
+                            FormatExportDateTime(resp.CreatedAt ?? message.Timestamp),
+                            resp.Answer ?? ""));
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(message.Answer))
+                {
+                    var modelLabel = !string.IsNullOrWhiteSpace(message.Model) ? message.Model : "AI Assistant";
+                    result.Add(new VaultChatMessageDto(
+                        idx++,
+                        "assistant",
+                        $"AI Assistant ({modelLabel})",
+                        FormatExportDateTime(message.AnswerTimestamp ?? message.Timestamp),
+                        message.Answer));
+                }
+            }
+            return result;
+        }
+    }
+
+    if (!string.IsNullOrWhiteSpace(item.Path) && File.Exists(item.Path))
+    {
+        var html = await File.ReadAllTextAsync(item.Path);
+        html = SyncExportedHtmlDateTimes(html);
+        var bubbleMatches = System.Text.RegularExpressions.Regex.Matches(
+            html,
+            @"<div class=""(user-bubble|ai-bubble)"">([\s\S]*?)</div>\s*(?=<div class=""(?:user-bubble|ai-bubble)""|<script|</div>\s*</body>|$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        int idx = 0;
+        foreach (System.Text.RegularExpressions.Match bm in bubbleMatches)
+        {
+            var isUser = bm.Groups[1].Value.Equals("user-bubble", StringComparison.OrdinalIgnoreCase);
+            var inner = bm.Groups[2].Value;
+
+            var senderMatch = System.Text.RegularExpressions.Regex.Match(
+                inner,
+                @"<(?:div|span) class=""meta-text font-semibold[^""]*"">([\s\S]*?)</(?:div|span)>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var rawSender = senderMatch.Success
+                ? System.Net.WebUtility.HtmlDecode(senderMatch.Groups[1].Value.Trim())
+                : (isUser ? userLabel : "AI Assistant");
+            if (isUser && rawSender == "USER") rawSender = userLabel;
+
+            var tsMatch = System.Text.RegularExpressions.Regex.Match(
+                inner,
+                @"<(?:div|span) class=""(?:timestamp|meta-text) text-xs[^""]*"">([\s\S]*?)</(?:div|span)>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var ts = tsMatch.Success ? System.Net.WebUtility.HtmlDecode(tsMatch.Groups[1].Value.Trim()) : "";
+
+            var bodyMatch = System.Text.RegularExpressions.Regex.Match(
+                inner,
+                @"<div class=""text-slate-800[^""]*"">([\s\S]*?)</div>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var body = bodyMatch.Success
+                ? System.Net.WebUtility.HtmlDecode(StripHtmlTags(bodyMatch.Groups[1].Value)).Trim()
+                : "";
+
+            result.Add(new VaultChatMessageDto(idx++, isUser ? "user" : "assistant", rawSender, ts, body));
+        }
+    }
+
+    return result;
+}
+
+static string BuildHtmlForSelectedMessages(string title, List<VaultChatMessageDto> messages)
+{
+    var html = new StringBuilder();
+    html.AppendLine("""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Export</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; }
+        .chat-container { max-width: 900px; margin: 0 auto; padding: 30px 20px; }
+        .chat-header { border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 24px; }
+        .user-bubble { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+        .ai-bubble { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .meta-text { font-size: 12px; color: #64748b; }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+""");
+
+    html.AppendLine($"""
+        <div class="chat-header">
+            <h1 class="text-2xl font-bold text-slate-800">{HtmlEncode(title)}</h1>
+        </div>
+""");
+
+    foreach (var msg in messages)
+    {
+        var bubbleClass = msg.Role == "user" ? "user-bubble" : "ai-bubble";
+        var senderColor = msg.Role == "user" ? "text-blue-600" : "text-purple-600";
+        var bodyClass = msg.Role == "user" ? "text-slate-800 text-lg" : "text-slate-800 text-sm whitespace-pre-wrap";
+
+        html.AppendLine($"""
+        <div class="{bubbleClass}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+                <span class="meta-text font-semibold {senderColor}">{HtmlEncode(msg.SenderLabel)}</span>
+                <span class="meta-text text-xs">{HtmlEncode(msg.Timestamp)}</span>
+            </div>
+            <div class="{bodyClass}">{HtmlEncode(msg.Content)}</div>
+        </div>
+""");
+    }
+
+    html.AppendLine("""
+    </div>
+</body>
+</html>
+""");
+    return html.ToString();
 }
 
 static async Task<(bool Synced, string? RefID, string? CusId, string FirstName, string LastName, string Cname)> SyncLicenseUserToSqliteAsync(
@@ -6025,3 +6229,6 @@ internal static class WindowManager
         }
     }
 }
+
+record VaultChatMessageDto(int Index, string Role, string SenderLabel, string Timestamp, string Content);
+record VaultPdfSelectionRequest(int[]? Indices, string? UserName);

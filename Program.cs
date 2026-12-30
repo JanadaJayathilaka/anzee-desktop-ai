@@ -746,8 +746,7 @@ async Task<IResult> ExportSessionInternal(
 
         <div class="text-sm text-slate-600 mt-4">
             <div>Session ID: {session.Id}</div>
-            <div>Created: {FormatExportDateTime(session.CreatedAt)}</div>
-            <div>Updated: {FormatExportDateTime(session.UpdatedAt)}</div>
+            <div>Created: {FormatExportDateTime(DateTime.Now)}</div>
 """);
 
     if (!string.IsNullOrWhiteSpace(descriptionToUse))
@@ -766,15 +765,18 @@ async Task<IResult> ExportSessionInternal(
     // CHAT MESSAGES
     // =========================================================
 
+    int qNum = 0;
     foreach (var message in messages)
     {
         if (!string.IsNullOrWhiteSpace(message.Question))
         {
+            qNum++;
             html.AppendLine($"""
         <div class="user-bubble">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
-                <span class="meta-text font-semibold text-blue-600">
-                    {HtmlEncode(userDisplayName)}
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span data-qa-badge="true" style="font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;background:#dbeafe;color:#2563eb;">Q{qNum}</span>
+                    <span class="meta-text font-semibold text-blue-600">{HtmlEncode(userDisplayName)}</span>
                 </span>
                 <span class="meta-text text-xs">
                     {FormatExportDateTime(message.Timestamp)}
@@ -835,6 +837,7 @@ async Task<IResult> ExportSessionInternal(
             html.AppendLine("        </div>");
         }
 
+        var ansLabel = $"A{(qNum == 0 ? 1 : qNum)}";
         if (message.Responses != null && message.Responses.Any())
         {
             foreach (var resp in message.Responses)
@@ -844,7 +847,10 @@ async Task<IResult> ExportSessionInternal(
                 html.AppendLine($"""
         <div class="ai-bubble">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
-                <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span data-qa-badge="true" style="font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;background:#f3e8ff;color:#9333ea;">{ansLabel}</span>
+                    <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                </span>
                 <span class="meta-text text-xs">{respTime}</span>
             </div>
             <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(resp.Answer)}</div>
@@ -859,7 +865,10 @@ async Task<IResult> ExportSessionInternal(
             html.AppendLine($"""
         <div class="ai-bubble">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
-                <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span data-qa-badge="true" style="font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;background:#f3e8ff;color:#9333ea;">{ansLabel}</span>
+                    <span class="meta-text font-semibold text-purple-600">AI Assistant ({HtmlEncode(modelLabel)})</span>
+                </span>
                 <span class="meta-text text-xs">{respTime}</span>
             </div>
             <div class="text-slate-800 text-sm whitespace-pre-wrap">{HtmlEncode(message.Answer)}</div>
@@ -2505,7 +2514,9 @@ async (int id, string? userName, string? format, DataBankRepository dataBankRepo
     {
         var htmlContent = await File.ReadAllTextAsync(item.Path);
         var syncedHtml = SyncExportedHtmlTitle(htmlContent, item.Name);
+        syncedHtml = SyncExportedHtmlHeaderTimes(syncedHtml, DateTime.Now);
         syncedHtml = SyncExportedHtmlDateTimes(syncedHtml);
+        syncedHtml = SyncExportedHtmlQaLabels(syncedHtml);
         if (!string.IsNullOrWhiteSpace(userName))
         {
             syncedHtml = SyncExportedHtmlUserLabel(syncedHtml, userName);
@@ -4027,9 +4038,30 @@ static async Task<string> GetCurrentLicenseUserEmailAsync(ChatDatabase database)
 
 static string FormatExportDateTime(DateTime? dt)
 {
-    return dt.HasValue
-        ? dt.Value.ToString("yyyy MMM dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
-        : "";
+    if (!dt.HasValue) return "";
+    var local = dt.Value.Kind == DateTimeKind.Local
+        ? dt.Value
+        : DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc).ToLocalTime();
+    return local.ToString("yyyy MMM dd ddd | hh:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+static string SyncExportedHtmlHeaderTimes(string htmlContent, DateTime downloadTime)
+{
+    if (string.IsNullOrWhiteSpace(htmlContent))
+        return htmlContent;
+
+    var updatedRemoved = System.Text.RegularExpressions.Regex.Replace(
+        htmlContent,
+        @"^\s*<div>Updated:[\s\S]*?</div>\r?\n?",
+        "",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    var formattedNow = FormatExportDateTime(downloadTime);
+    return System.Text.RegularExpressions.Regex.Replace(
+        updatedRemoved,
+        @"(<div>Created:\s*)([\s\S]*?)(</div>)",
+        m => m.Groups[1].Value + formattedNow + m.Groups[3].Value,
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 }
 
 static string SyncExportedHtmlDateTimes(string htmlContent)
@@ -4039,12 +4071,12 @@ static string SyncExportedHtmlDateTimes(string htmlContent)
 
     return System.Text.RegularExpressions.Regex.Replace(
         htmlContent,
-        @"\b(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\b",
+        @"\b(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}|\d{4} [A-Za-z]{3} \d{2} \d{2}:\d{2}:\d{2})\b",
         m => DateTime.TryParseExact(
             m.Groups[1].Value,
-            "yyyy-MM-dd HH:mm:ss",
+            new[] { "yyyy-MM-dd HH:mm:ss", "yyyy MMM dd HH:mm:ss" },
             System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
             out var dt)
             ? FormatExportDateTime(dt)
             : m.Value);
@@ -4059,7 +4091,7 @@ static string SyncExportedHtmlTitle(string htmlContent, string newTitle)
     return System.Text.RegularExpressions.Regex.Replace(
         htmlContent,
         @"(<h1\b[^>]*>)([\s\S]*?)(</h1>)",
-        $"$1\n            {encodedTitle}\n        $3",
+        m => $"{m.Groups[1].Value}\n            {encodedTitle}\n        {m.Groups[3].Value}",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 }
 
@@ -4072,7 +4104,28 @@ static string SyncExportedHtmlUserLabel(string htmlContent, string userDisplayNa
     return System.Text.RegularExpressions.Regex.Replace(
         htmlContent,
         @"(<(?:div|span) class=""meta-text font-semibold[^""]*text-blue-600"">\s*)USER(\s*</(?:div|span)>)",
-        $"$1{encodedUser}$2",
+        m => m.Groups[1].Value + encodedUser + m.Groups[2].Value,
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+}
+
+static string SyncExportedHtmlQaLabels(string htmlContent)
+{
+    if (string.IsNullOrWhiteSpace(htmlContent) || htmlContent.Contains("data-qa-badge=\"true\"", StringComparison.OrdinalIgnoreCase))
+        return htmlContent;
+
+    int qNum = 0;
+    return System.Text.RegularExpressions.Regex.Replace(
+        htmlContent,
+        @"(<(?:div|span) class=""meta-text font-semibold[^""]*(text-blue-600|text-purple-600)[^""]*"">)([\s\S]*?)(</(?:div|span)>)",
+        m =>
+        {
+            bool isUser = m.Groups[2].Value.Equals("text-blue-600", StringComparison.OrdinalIgnoreCase);
+            if (isUser) qNum++;
+            var label = isUser ? $"Q{qNum}" : $"A{(qNum == 0 ? 1 : qNum)}";
+            var bg = isUser ? "#dbeafe" : "#f3e8ff";
+            var color = isUser ? "#2563eb" : "#9333ea";
+            return $"<span style=\"display:inline-flex;align-items:center;gap:6px;\"><span data-qa-badge=\"true\" style=\"font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;background:{bg};color:{color};\">{label}</span>{m.Value}</span>";
+        },
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 }
 
@@ -4165,18 +4218,22 @@ static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
         if (conv.Count > 0)
         {
             int idx = 0;
+            int qNum = 0;
             foreach (var message in conv)
             {
                 if (!string.IsNullOrWhiteSpace(message.Question))
                 {
+                    qNum++;
                     result.Add(new VaultChatMessageDto(
                         idx++,
                         "user",
                         userLabel,
                         FormatExportDateTime(message.Timestamp),
-                        StripHtmlTags(message.Question)));
+                        StripHtmlTags(message.Question),
+                        $"Q{qNum}"));
                 }
 
+                var ansLabel = $"A{(qNum == 0 ? 1 : qNum)}";
                 if (message.Responses != null && message.Responses.Any())
                 {
                     foreach (var resp in message.Responses)
@@ -4187,7 +4244,8 @@ static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
                             "assistant",
                             $"AI Assistant ({modelLabel})",
                             FormatExportDateTime(resp.CreatedAt ?? message.Timestamp),
-                            resp.Answer ?? ""));
+                            resp.Answer ?? "",
+                            ansLabel));
                     }
                 }
                 else if (!string.IsNullOrWhiteSpace(message.Answer))
@@ -4198,7 +4256,8 @@ static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
                         "assistant",
                         $"AI Assistant ({modelLabel})",
                         FormatExportDateTime(message.AnswerTimestamp ?? message.Timestamp),
-                        message.Answer));
+                        message.Answer,
+                        ansLabel));
                 }
             }
             return result;
@@ -4215,9 +4274,12 @@ static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         int idx = 0;
+        int qNum = 0;
         foreach (System.Text.RegularExpressions.Match bm in bubbleMatches)
         {
             var isUser = bm.Groups[1].Value.Equals("user-bubble", StringComparison.OrdinalIgnoreCase);
+            if (isUser) qNum++;
+            var qaLabel = isUser ? $"Q{qNum}" : $"A{(qNum == 0 ? 1 : qNum)}";
             var inner = bm.Groups[2].Value;
 
             var senderMatch = System.Text.RegularExpressions.Regex.Match(
@@ -4243,7 +4305,7 @@ static async Task<List<VaultChatMessageDto>> GetVaultItemMessagesAsync(
                 ? System.Net.WebUtility.HtmlDecode(StripHtmlTags(bodyMatch.Groups[1].Value)).Trim()
                 : "";
 
-            result.Add(new VaultChatMessageDto(idx++, isUser ? "user" : "assistant", rawSender, ts, body));
+            result.Add(new VaultChatMessageDto(idx++, isUser ? "user" : "assistant", rawSender, ts, body, qaLabel));
         }
     }
 
@@ -4277,19 +4339,28 @@ static string BuildHtmlForSelectedMessages(string title, List<VaultChatMessageDt
     html.AppendLine($"""
         <div class="chat-header">
             <h1 class="text-2xl font-bold text-slate-800">{HtmlEncode(title)}</h1>
+            <div class="text-sm text-slate-600 mt-3">
+                <div>Created: {FormatExportDateTime(DateTime.Now)}</div>
+            </div>
         </div>
 """);
 
     foreach (var msg in messages)
     {
-        var bubbleClass = msg.Role == "user" ? "user-bubble" : "ai-bubble";
-        var senderColor = msg.Role == "user" ? "text-blue-600" : "text-purple-600";
-        var bodyClass = msg.Role == "user" ? "text-slate-800 text-lg" : "text-slate-800 text-sm whitespace-pre-wrap";
+        var isUser = msg.Role == "user";
+        var bubbleClass = isUser ? "user-bubble" : "ai-bubble";
+        var senderColor = isUser ? "text-blue-600" : "text-purple-600";
+        var badgeBg = isUser ? "#dbeafe" : "#f3e8ff";
+        var badgeColor = isUser ? "#2563eb" : "#9333ea";
+        var bodyClass = isUser ? "text-slate-800 text-lg" : "text-slate-800 text-sm whitespace-pre-wrap";
 
         html.AppendLine($"""
         <div class="{bubbleClass}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
-                <span class="meta-text font-semibold {senderColor}">{HtmlEncode(msg.SenderLabel)}</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span data-qa-badge="true" style="font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;background:{badgeBg};color:{badgeColor};">{HtmlEncode(msg.QaLabel)}</span>
+                    <span class="meta-text font-semibold {senderColor}">{HtmlEncode(msg.SenderLabel)}</span>
+                </span>
                 <span class="meta-text text-xs">{HtmlEncode(msg.Timestamp)}</span>
             </div>
             <div class="{bodyClass}">{HtmlEncode(msg.Content)}</div>
@@ -6230,5 +6301,5 @@ internal static class WindowManager
     }
 }
 
-record VaultChatMessageDto(int Index, string Role, string SenderLabel, string Timestamp, string Content);
+record VaultChatMessageDto(int Index, string Role, string SenderLabel, string Timestamp, string Content, string QaLabel);
 record VaultPdfSelectionRequest(int[]? Indices, string? UserName);

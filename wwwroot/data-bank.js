@@ -428,7 +428,7 @@ function fileRepoResetToInitialState() {
     expandedState = {};
     fileRepoData.forEach(item => {
         if (item.type === 'Folder') {
-            expandedState[item.id] = false;
+            expandedState[item.id] = item.parentId === 0;
         }
     });
 
@@ -462,6 +462,15 @@ async function fileRepoToggleFileExpand(id) {
     fileRepoRenderTable();
 }
 
+function fileRepoGetActiveCheckedNodeId() {
+    for (const [idStr, set] of Object.entries(fileCheckedMessages)) {
+        if (set && set.size > 0) {
+            return Number(idStr);
+        }
+    }
+    return null;
+}
+
 function fileRepoRenderChatPreview(nodeId) {
     const msgs = fileMessagesCache[nodeId];
     if (!msgs) {
@@ -471,12 +480,28 @@ function fileRepoRenderChatPreview(nodeId) {
         return `<div class="fileRepo-chatEmpty">No messages found in this file.</div>`;
     }
 
+    const activeCheckedNodeId = fileRepoGetActiveCheckedNodeId();
+    const isLockedByOther = activeCheckedNodeId !== null && activeCheckedNodeId !== nodeId;
     const checkedSet = fileCheckedMessages[nodeId] || new Set();
+    const hasAnyChecked = checkedSet.size > 0;
+    let qNum = 0;
+
     const itemsHtml = msgs.map((msg) => {
         const isUser = msg.role === 'user';
+        if (isUser) {
+            qNum += 1;
+        }
+        const qaLabel = isUser ? `Q${qNum}` : `A${qNum || 1}`;
         const isChecked = checkedSet.has(msg.index);
+        const isCheckDisabled = isLockedByOther;
+        const isActionDisabled = isLockedByOther || (hasAnyChecked && !isChecked);
         const bubbleClass = isUser ? 'fileRepo-chatBubble-user' : 'fileRepo-chatBubble-ai';
         const senderColor = isUser ? '#2563eb' : '#9333ea';
+        const badgeBg = isUser ? '#dbeafe' : '#f3e8ff';
+        const checkDisabledStyle = isCheckDisabled ? 'opacity:0.8;pointer-events:none;' : '';
+        const checkDisabledAttr = isCheckDisabled ? 'disabled' : '';
+        const disabledStyle = isActionDisabled ? 'opacity:0.3;pointer-events:none;' : '';
+        const disabledAttr = isActionDisabled ? 'disabled' : '';
 
         return `
             <div class="fileRepo-chatMsgRow">
@@ -484,24 +509,33 @@ function fileRepoRenderChatPreview(nodeId) {
                     <input type="checkbox"
                         class="fileRepo-msgCheck"
                         title="Select message"
+                        style="${checkDisabledStyle}"
+                        ${checkDisabledAttr}
                         ${isChecked ? 'checked' : ''}
                         onchange="fileRepoToggleMsgCheck(${nodeId}, ${msg.index}, this.checked)" />
                     <button type="button"
                         class="fileRepo-msgActionBtn"
                         title="Download checked messages as PDF"
+                        style="${disabledStyle}"
+                        ${disabledAttr}
                         onclick="fileRepoDownloadCheckedPdf(${nodeId}, ${msg.index})">
                         <img src="/images/pdf.png" alt="PDF" style="width:15px;height:15px;object-fit:contain;" />
                     </button>
                     <button type="button"
                         class="fileRepo-msgActionBtn"
                         title="Copy checked messages"
+                        style="${disabledStyle}"
+                        ${disabledAttr}
                         onclick="fileRepoCopyCheckedMessages(${nodeId}, ${msg.index})">
                         <img src="/images/copy.png" alt="Copy" style="width:15px;height:15px;object-fit:contain;" />
                     </button>
                 </div>
                 <div class="fileRepo-chatBubble ${bubbleClass}">
                     <div class="fileRepo-chatBubbleHeader">
-                        <span style="font-weight:600;color:${senderColor};font-size:11px;">${escapeHtml(msg.senderLabel || (isUser ? 'USER' : 'AI Assistant'))}</span>
+                        <span style="display:inline-flex;align-items:center;gap:6px;">
+                            <span style="font-weight:700;font-size:10px;padding:1px 6px;border-radius:4px;background:${badgeBg};color:${senderColor};">${qaLabel}</span>
+                            <span style="font-weight:600;color:${senderColor};font-size:11px;">${escapeHtml(msg.senderLabel || (isUser ? 'USER' : 'AI Assistant'))}</span>
+                        </span>
                         <span style="color:#64748b;font-size:11px;">${escapeHtml(msg.timestamp || '')}</span>
                     </div>
                     <div class="fileRepo-chatBubbleBody">${escapeHtml(msg.content || '')}</div>
@@ -522,6 +556,17 @@ function fileRepoToggleMsgCheck(nodeId, msgIndex, isChecked) {
     } else {
         fileCheckedMessages[nodeId].delete(msgIndex);
     }
+
+    document.querySelectorAll('tr.fileRepo-chatRow').forEach((chatRow) => {
+        const rowNodeId = Number(chatRow.id.replace('fileRepoChatRow-', ''));
+        const chatCell = chatRow.querySelector('.fileRepo-chatCell');
+        if (!chatCell || Number.isNaN(rowNodeId)) return;
+        const container = chatCell.querySelector('.fileRepo-chatContainer');
+        const prevScrollTop = container ? container.scrollTop : 0;
+        chatCell.innerHTML = fileRepoRenderChatPreview(rowNodeId);
+        const newContainer = chatCell.querySelector('.fileRepo-chatContainer');
+        if (newContainer) newContainer.scrollTop = prevScrollTop;
+    });
 }
 
 function fileRepoGetSelectedIndices(nodeId, fallbackIndex) {
@@ -567,11 +612,22 @@ async function fileRepoDownloadCheckedPdf(nodeId, fallbackIndex) {
 async function fileRepoCopyCheckedMessages(nodeId, fallbackIndex) {
     const msgs = fileMessagesCache[nodeId] || [];
     const indices = new Set(fileRepoGetSelectedIndices(nodeId, fallbackIndex));
-    const selected = msgs.filter(m => indices.has(m.index));
+
+    let qNum = 0;
+    const labeledMsgs = msgs.map((m) => {
+        const isUser = m.role === 'user';
+        if (isUser) qNum += 1;
+        return {
+            ...m,
+            qaLabel: m.qaLabel || (isUser ? `Q${qNum}` : `A${qNum || 1}`)
+        };
+    });
+
+    const selected = labeledMsgs.filter(m => indices.has(m.index));
     if (selected.length === 0) return;
 
     const text = selected
-        .map(m => `${m.senderLabel}${m.timestamp ? ' (' + m.timestamp + ')' : ''}\n${m.content}`)
+        .map(m => `[${m.qaLabel}] ${m.senderLabel}${m.timestamp ? ' (' + m.timestamp + ')' : ''}\n${m.content}`)
         .join('\n\n');
 
     try {
